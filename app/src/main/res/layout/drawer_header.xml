@@ -18,7 +18,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Robot Control System"
+        android:text="두루 뒷차 (duru-1)"
         android:textColor="#CCFFFFFF"
         android:textSize="12sp" />
 

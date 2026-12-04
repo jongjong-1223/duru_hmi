@@ -16,56 +16,27 @@
         app:layout_constraintTop_toBottomOf="@id/topBar"
         app:layout_constraintBottom_toTopOf="@id/rangeControlArea">
 
+        <!-- GraphFragment 가 LineGraphView 7개를 넣는다 -->
         <LinearLayout
+            android:id="@+id/graphContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
-
-            <com.example.duru_hmi.VelocityGraphView
-                android:id="@+id/graphViewLinear"
-                android:layout_width="match_parent"
-                android:layout_height="250dp"
-                android:background="#FFFFFF"
-                android:layout_marginBottom="16dp" />
-
-            <com.example.duru_hmi.VelocityGraphView
-                android:id="@+id/graphViewAngular"
-                android:layout_width="match_parent"
-                android:layout_height="250dp"
-                android:background="#FFFFFF" />
-
-        </LinearLayout>
+            android:padding="12dp" />
     </ScrollView>
 
     <LinearLayout
         android:id="@+id/rangeControlArea"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="12dp"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:padding="8dp"
         android:background="@color/surface_card"
         app:layout_constraintBottom_toBottomOf="parent">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center">
-            <Button android:id="@+id/btnRange10" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="10s" android:layout_margin="2dp" />
-            <Button android:id="@+id/btnRange30" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="30s" android:layout_margin="2dp" />
-            <Button android:id="@+id/btnRange60" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="60s" android:layout_margin="2dp" />
-            <Button android:id="@+id/btnRange90" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="90s" android:layout_margin="2dp" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Velocity and Angular Velocity Tracking"
-            android:textSize="12sp"
-            android:textColor="#666666"
-            android:gravity="center"
-            android:paddingTop="4dp" />
+        <Button android:id="@+id/btnRange10" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="10s" android:layout_margin="2dp" />
+        <Button android:id="@+id/btnRange30" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="30s" android:layout_margin="2dp" />
+        <Button android:id="@+id/btnRange60" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="60s" android:layout_margin="2dp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

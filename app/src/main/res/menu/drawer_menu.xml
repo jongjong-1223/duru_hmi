@@ -4,14 +4,14 @@
         <item
             android:id="@+id/nav_control"
             android:icon="@android:drawable/ic_menu_compass"
-            android:title="Control (조종)" />
+            android:title="조작" />
         <item
-            android:id="@+id/nav_gpath"
-            android:icon="@android:drawable/ic_menu_mapmode"
-            android:title="Coverage Path (경로 설정)" />
+            android:id="@+id/nav_diagnostics"
+            android:icon="@android:drawable/ic_menu_info_details"
+            android:title="진단" />
         <item
             android:id="@+id/nav_graph"
             android:icon="@android:drawable/ic_menu_sort_by_size"
-            android:title="Graph (데이터 그래프)" />
+            android:title="그래프" />
     </group>
 </menu>

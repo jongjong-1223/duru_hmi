@@ -22,50 +22,42 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <com.example.duru_hmi.MapView
-            android:id="@+id/mapViewZoom"
+        <com.example.duru_hmi.RelativeMapView
+            android:id="@+id/relMap"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- Overlaid State Text -->
+        <!-- 레버·정지 시퀀스 (오른쪽 위) -->
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:layout_gravity="top|end"
+            android:layout_margin="8dp"
             android:background="#D0FFFFFF"
-            android:padding="8dp"
-            android:layout_margin="16dp">
+            android:orientation="vertical"
+            android:padding="6dp">
             <TextView
-                android:id="@+id/tvCurrentState"
+                android:id="@+id/tvLever"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="State: STOP"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:textColor="@color/uos_blue" />
+                android:text="레버 -"
+                android:textColor="@color/uos_blue"
+                android:textSize="12sp"
+                android:textStyle="bold" />
             <TextView
-                android:id="@+id/tvRequestedState"
+                android:id="@+id/tvSeq"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Requesting: STOP"
-                android:textSize="11sp"
-                android:textColor="@color/text_secondary" />
+                android:text="정지 시퀀스 -"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
             <TextView
-                android:id="@+id/tvCalibrationStatus"
+                android:id="@+id/tvRequested"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Calibration: REQUIRED"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/accent_red" />
-            <TextView
-                android:id="@+id/tvPathStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Coverage: NOT SELECTED"
-                android:textSize="11sp"
-                android:textStyle="bold"
-                android:textColor="@color/accent_red" />
+                android:text=""
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -86,32 +78,22 @@
             android:orientation="vertical"
             android:padding="12dp">
 
-            <!-- Target Move -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:paddingBottom="8dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MOVE(m) X:" android:textSize="11sp" android:textColor="@color/text_secondary" />
-                <EditText android:id="@+id/etTargetX" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:inputType="numberDecimal|numberSigned" android:hint="0.0" android:textSize="12sp" android:background="@null" android:padding="4dp" android:layout_marginStart="4dp" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Y:" android:textSize="11sp" android:layout_marginStart="8dp" android:textColor="@color/text_secondary" />
-                <EditText android:id="@+id/etTargetY" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:inputType="numberDecimal|numberSigned" android:hint="0.0" android:textSize="12sp" android:background="@null" android:padding="4dp" android:layout_marginStart="4dp" />
-                <Button android:id="@+id/btnMove" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="MOVE" android:textSize="12sp" android:layout_marginStart="8dp" />
-            </LinearLayout>
-
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border_gray" android:layout_marginBottom="8dp" />
-
-            <!-- Mode Selection -->
+            <!-- 모드 요청 (set_mode) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
-                <Button android:id="@+id/btnStop" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="REQ STOP" android:textSize="8sp" android:padding="0dp" android:layout_margin="2dp" />
-                <Button android:id="@+id/btnKey" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="REQ KEY" android:textSize="8sp" android:padding="0dp" android:layout_margin="2dp" />
-                <Button android:id="@+id/btnCali" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="REQ CALI" android:textSize="8sp" android:padding="0dp" android:layout_margin="2dp" />
-                <Button android:id="@+id/btnAlign" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="REQ ALIGN" android:textSize="8sp" android:padding="0dp" android:layout_margin="2dp" />
-                <Button android:id="@+id/btnRun" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:text="REQ RUN" android:textSize="8sp" android:padding="0dp" android:layout_margin="2dp" />
+                <Button android:id="@+id/btnManual" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="수동 MANUAL" android:textSize="12sp" android:padding="0dp" android:layout_margin="2dp" />
+                <Button android:id="@+id/btnAuto" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:text="자동 AUTO" android:textSize="12sp" android:padding="0dp" android:layout_margin="2dp" />
+            </LinearLayout>
+
+            <!-- 동작 (action) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button android:id="@+id/btnHome" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="호밍" android:textSize="11sp" android:padding="0dp" android:layout_margin="2dp" />
+                <Button android:id="@+id/btnEstReset" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="추정 다시 시작" android:textSize="11sp" android:padding="0dp" android:layout_margin="2dp" />
             </LinearLayout>
 
             <!-- Joystick Area -->
@@ -143,7 +125,7 @@
 
                     <com.google.android.material.card.MaterialCardView
                         android:id="@+id/speedBarContainer"
-                        android:layout_width="40dp"
+                        android:layout_width="48dp"
                         android:layout_height="0dp"
                         android:layout_weight="1"
                         app:cardCornerRadius="8dp"
@@ -170,7 +152,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="F"
+                                    android:text="F 8°"
                                     android:textSize="10sp"
                                     android:layout_gravity="center"
                                     android:textColor="@color/text_secondary" />
@@ -181,12 +163,23 @@
                                 android:layout_height="1dp"
                                 android:background="@color/border_gray" />
 
-                            <View
-                                android:id="@+id/speedMedium"
+                            <FrameLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="0dp"
-                                android:layout_weight="1"
-                                android:background="@color/surface_background" />
+                                android:layout_weight="1">
+                                <View
+                                    android:id="@+id/speedMedium"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="match_parent"
+                                    android:background="@color/surface_background" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="M 6°"
+                                    android:textSize="10sp"
+                                    android:layout_gravity="center"
+                                    android:textColor="@color/text_secondary" />
+                            </FrameLayout>
 
                             <View
                                 android:layout_width="match_parent"
@@ -205,7 +198,7 @@
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="S"
+                                    android:text="S 4°"
                                     android:textSize="10sp"
                                     android:layout_gravity="center"
                                     android:textColor="@color/text_secondary" />
@@ -213,6 +206,17 @@
                         </LinearLayout>
                     </com.google.android.material.card.MaterialCardView>
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvJoystick"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="정지"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
 
                 <com.example.duru_hmi.JoystickView
                     android:id="@+id/joystickView"

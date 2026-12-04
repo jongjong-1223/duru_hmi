@@ -1,5 +1,7 @@
 package com.example.duru_hmi
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -10,14 +12,19 @@ import java.util.*
 import java.util.concurrent.TimeUnit
 
 /**
- * Advanced Singleton manager for WebSocket communication.
- * Features: Structured Data (Gson), Retry Mechanism, Multi-Listener, Hybrid Ack.
+ * Singleton manager for WebSocket communication (장오토 SocketManager 구조 그대로: OkHttp, 3 s 재연결, enqueueRetry).
+ * [장오토와 다름] 받는 메시지는 "type" 으로 나눈다 (docs/DESIGN.md 6.4).
+ *  - C 명령: command(req, onResult) — ack 가 오면 onResult(ack), 재전송이 다 끝나도 없으면 onResult(null)
+ *  - R 알림(param_snapshot, error_event): 받자마자 AppAck
+ *  - 화면 갱신: addUpdateListener((type) -> Unit). type = 받은 메시지 type 또는 "connection". 메인 스레드에서 부른다
+ *  - 마지막으로 연결에 성공한 주소를 저장한다 (init(context) 뒤 loadSavedHost())
  */
 object SocketManager {
     private const val TAG = "SocketManager"
     private val gson = Gson()
     private val handler = Handler(Looper.getMainLooper())
-    
+    private var prefs: SharedPreferences? = null
+
     @Volatile private var localIp: String? = null
     @Volatile private var localPort: Int? = null
 
@@ -42,39 +49,39 @@ object SocketManager {
 
     private val reconnectRunnable = Runnable { connect() }
 
-    // State tracking for logs
-    private var lastLoggedSwBits = -1
-    private var lastLoggedKeyBits = -1
-
-    // Retry Mechanism
+    // Retry Mechanism (장오토와 같음 + 결과 콜백)
     private val pendingRequests = mutableMapOf<String, PendingRequest>()
-    private const val MAX_RETRIES = 3
-    private const val RETRY_TIMEOUT_MS = 1000L
 
     data class PendingRequest(
         val msgId: String,
         val json: String,
         val command: String,
         var retryCount: Int = 0,
-        val runnable: Runnable
+        val runnable: Runnable,
+        val onResult: ((Ack?) -> Unit)?
     )
 
     // Listeners
-    private var feedbackListener: ((String) -> Unit)? = null
-    private val mapDataListeners = mutableListOf<(MapData) -> Unit>()
-    private val robotStatusListeners = mutableListOf<(RobotStatus) -> Unit>()
-    private val coveragePathListeners = mutableListOf<(CoveragePathResult) -> Unit>()
+    private val updateListeners = mutableListOf<(String) -> Unit>()
 
-    fun setFeedbackListener(l: ((String) -> Unit)?) { feedbackListener = l }
-    
-    fun addMapDataListener(l: (MapData) -> Unit) { synchronized(mapDataListeners) { mapDataListeners.add(l) } }
-    fun removeMapDataListener(l: (MapData) -> Unit) { synchronized(mapDataListeners) { mapDataListeners.remove(l) } }
-    
-    fun addRobotStatusListener(l: (RobotStatus) -> Unit) { synchronized(robotStatusListeners) { robotStatusListeners.add(l) } }
-    fun removeRobotStatusListener(l: (RobotStatus) -> Unit) { synchronized(robotStatusListeners) { robotStatusListeners.remove(l) } }
+    fun addUpdateListener(l: (String) -> Unit) { synchronized(updateListeners) { updateListeners.add(l) } }
+    fun removeUpdateListener(l: (String) -> Unit) { synchronized(updateListeners) { updateListeners.remove(l) } }
 
-    fun addCoveragePathListener(l: (CoveragePathResult) -> Unit) { synchronized(coveragePathListeners) { coveragePathListeners.add(l) } }
-    fun removeCoveragePathListener(l: (CoveragePathResult) -> Unit) { synchronized(coveragePathListeners) { coveragePathListeners.remove(l) } }
+    private fun notifyUpdate(type: String) {
+        val ls = synchronized(updateListeners) { updateListeners.toList() }
+        ls.forEach { it.invoke(type) }
+    }
+
+    fun init(context: Context) {
+        prefs = context.applicationContext.getSharedPreferences(Config.PREFS, Context.MODE_PRIVATE)
+    }
+
+    /** 마지막으로 성공한 주소를 Config 에 넣는다 (mDNS 가 안 되는 핫스팟에서도 바로 붙게). */
+    fun loadSavedHost() {
+        val p = prefs ?: return
+        p.getString(Config.PREF_HOST, null)?.let { Config.HOST = it }
+        Config.PORT = p.getInt(Config.PREF_PORT, Config.PORT)
+    }
 
     fun updateHost(newHost: String, newPort: Int) {
         if (Config.HOST == newHost && Config.PORT == newPort && (webSocket != null || isConnecting)) return
@@ -88,46 +95,55 @@ object SocketManager {
         }
     }
 
-    fun start() { 
-        if (!isStarted) { 
+    fun start() {
+        if (!isStarted) {
             isStarted = true
-            connect() 
-        } 
+            connect()
+        }
     }
-    
+
     fun stop() {
         isStarted = false
         handler.removeCallbacks(reconnectRunnable)
         disconnectInternal()
-        
+
         // Clear all pending retries
         pendingRequests.values.forEach { handler.removeCallbacks(it.runnable) }
         pendingRequests.clear()
-        
-        // Reset logging state
-        lastLoggedSwBits = -1
-        lastLoggedKeyBits = -1
 
-        synchronized(mapDataListeners) { mapDataListeners.clear() }
-        synchronized(robotStatusListeners) { robotStatusListeners.clear() }
+        synchronized(updateListeners) { updateListeners.clear() }
     }
 
-    private fun disconnectInternal() { 
-        webSocket?.let { 
+    private fun disconnectInternal() {
+        webSocket?.let {
             it.close(1000, "User logout/Host change")
             AppLogger.log("Socket: Closing current connection")
         }
         webSocket = null
         isConnecting = false
+        setConnected(false)
+    }
+
+    private fun setConnected(c: Boolean) {
+        handler.post {
+            if (CommandState.connected != c) {
+                CommandState.connected = c
+                if (!c) {
+                    CommandState.keyBits = 0
+                    CommandState.robotProtocol = ""
+                }
+                notifyUpdate("connection")
+            }
+        }
     }
 
     private fun connect() {
         if (!isStarted || webSocket != null || isConnecting) return
-        
+
         isConnecting = true
         val url = Config.WS_URL
         AppLogger.log("Socket: Connecting to $url")
-        
+
         val request = Request.Builder().url(url).build()
         client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
@@ -135,6 +151,8 @@ object SocketManager {
                 webSocket = ws
                 val localInfo = if (localIp != null) "$localIp:$localPort" else "unknown"
                 AppLogger.log("Socket: Connected (Local: $localInfo -> Remote: ${Config.HOST}:${Config.PORT})")
+                prefs?.edit()?.putString(Config.PREF_HOST, Config.HOST)?.putInt(Config.PREF_PORT, Config.PORT)?.apply()
+                setConnected(true)
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
@@ -146,13 +164,20 @@ object SocketManager {
                 ws.close(1000, null)
                 if (ws === webSocket) {
                     webSocket = null
+                    setConnected(false)
+                    // 로봇이 닫았으면(브리지 재시작 등) 다시 붙는다
+                    if (isStarted) {
+                        handler.removeCallbacks(reconnectRunnable)
+                        handler.postDelayed(reconnectRunnable, Config.RECONNECT_DELAY_MS)
+                    }
                 }
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
                 isConnecting = false
                 if (ws === webSocket) webSocket = null
-                
+                setConnected(false)
+
                 // Only log and retry if this failure belongs to the current expected connection
                 val errorMsg = t.message ?: "Unknown error"
                 if (!errorMsg.contains("Socket closed") && isStarted) {
@@ -167,120 +192,59 @@ object SocketManager {
     private fun processRobotMessage(text: String) {
         try {
             val json = org.json.JSONObject(text)
-            val type = json.optString("type")
-
-            // Msg ID check for Retry removal
-            if (json.has("msg_id")) {
-                val msgId = json.getString("msg_id")
-                pendingRequests.remove(msgId)?.let {
-                    handler.removeCallbacks(it.runnable)
+            when (val type = json.optString("type")) {
+                "status" -> {
+                    val s = gson.fromJson(text, DuruStatus::class.java)
+                    val old = CommandState.status
+                    if (old.state != s.state || old.inError != s.inError) {
+                        AppLogger.rx("State: ${s.state}" + if (s.inError) " (에러: ${s.errorReason})" else "")
+                    }
+                    if (old.estop != s.estop && s.estop != null) AppLogger.rx("비상정지: ${s.estop}")
+                    CommandState.status = s
+                    if (s.state != "MANUAL") CommandState.keyBits = 0
                 }
-            }
-
-            // 1. Robot Status (Streaming)
-            if (json.has("current_state") && json.has("in_error")) {
-                val status = gson.fromJson(text, RobotStatus::class.java)
-                
-                // Global History Update
-                status.tagX?.let { x -> status.tagY?.let { y ->
-                    CommandState.addHistory(MapView.Pt(x.toFloat(), y.toFloat()))
-                }}
-
-                if (CommandState.currentState != status.state || CommandState.inError != status.inError) {
-                    AppLogger.rx("State: ${status.state}, Error=${status.inError}")
-                    // Clear velocity history if transitioning to CAL
-                    if (status.state.uppercase() == "CAL" || status.state.uppercase() == "CALI") {
-                        CommandState.clearVelocityHistory()
+                "telemetry" -> CommandState.addTelemetry(gson.fromJson(text, Telemetry::class.java))
+                "diagnostics" -> CommandState.lastDiagnostics = gson.fromJson(text, Diagnostics::class.java)
+                "ack" -> {
+                    val ack = gson.fromJson(text, Ack::class.java)
+                    val req = ack.msgId?.let { pendingRequests.remove(it) }
+                    if (req != null) {
+                        handler.removeCallbacks(req.runnable)
+                        AppLogger.rx("Ack ${req.command}: " + if (ack.accepted) "수락" else "거부 (${ack.reason})")
+                        req.onResult?.invoke(ack)
                     }
                 }
-
-                // Detect Calibration Completion transition
-                val wasCalComplete = CommandState.isCalibrationComplete
-                val isNowCalComplete = status.calibrationComplete ?: false
-                if (!wasCalComplete && isNowCalComplete) {
-                    AppLogger.log("Calibration Completed!")
-                    CommandState.clearVelocityHistory()
-                }
-                
-                CommandState.currentState = status.state
-                CommandState.inError = status.inError
-                CommandState.errorReason = status.errorReason ?: ""
-                CommandState.isCalibrationComplete = isNowCalComplete
-                CommandState.isPathSelected = status.pathSelected ?: false
-                
-                // Add to Velocity History
-                status.tagVel?.let { v -> status.tagYawRate?.let { w ->
-                    CommandState.addVelocityData(v.toFloat(), w.toFloat())
-                }}
-                
-                synchronized(robotStatusListeners) {
-                    robotStatusListeners.forEach { it.invoke(status) }
-                }
-                return
-            }
-
-            // 3. Map Data (Reliable - Requires App Ack)
-            if (type == "map_data") {
-                val mapData = gson.fromJson(text, MapData::class.java)
-                AppLogger.rx("Map Data Received (Obs: ${mapData.obstacles?.size}, Map: ${mapData.map?.size})")
-                CommandState.lastMapData = mapData
-
-                // Send Ack to robot
-                mapData.msgId?.let { send(AppAck(msgId = it)) }
-                
-                synchronized(mapDataListeners) {
-                    mapDataListeners.forEach { it.invoke(mapData) }
-                }
-                return
-            }
-
-            // 4. Coverage Path Result (Reliable - Requires App Ack or Selection)
-            if (type == "coverage_path_result") {
-                val result = gson.fromJson(text, CoveragePathResult::class.java)
-                AppLogger.rx("Path Result [ID: ${result.msgId}]")
-                
-                // Extract headland corners from the first path (they are the same for both candidates)
-                val firstPath = result.paths.firstOrNull()
-                val corners = mutableListOf<List<Point>>()
-                firstPath?.startHeadlandCorners?.let { corners.add(it) }
-                firstPath?.farHeadlandCorners?.let { corners.add(it) }
-
-                if (corners.isNotEmpty()) {
-                    AppLogger.log("Headlands: ${corners.size} areas")
-                    corners.forEachIndexed { i, area ->
-                        val pts = area.joinToString(", ") { "(${it.x}, ${it.y})" }
-                        AppLogger.log("  A$i: $pts")
+                "hello" -> {
+                    val h = gson.fromJson(text, Hello::class.java)
+                    CommandState.robotProtocol = h.protocol
+                    AppLogger.rx("Hello: ${h.robot} (protocol ${h.protocol}, state ${h.state})")
+                    if (!CommandState.protocolOk) {
+                        AppLogger.log("Error: protocol mismatch (app ${Config.PROTOCOL}, robot ${h.protocol})")
                     }
-                } else {
-                    AppLogger.log("Headlands: NONE found in paths")
                 }
-                
-                CommandState.lastGeneratedPaths = result.paths
-                CommandState.lastHeadlandCorners = if (corners.isEmpty()) null else corners
-                CommandState.lastResultMsgId = result.msgId
-                
-                // Send Ack to robot
-                send(AppAck(msgId = result.msgId))
-                
-                synchronized(coveragePathListeners) {
-                    coveragePathListeners.forEach { it.invoke(result) }
+                "param_snapshot" -> {
+                    val p = gson.fromJson(text, ParamSnapshot::class.java)
+                    CommandState.paramSnapshot = p
+                    p.msgId?.let { send(AppAck(msgId = it)) }
+                    AppLogger.rx("Param snapshot (${p.values.size} values)")
                 }
-                return
+                "error_event" -> {
+                    val e = gson.fromJson(text, ErrorEvent::class.java)
+                    e.msgId?.let { send(AppAck(msgId = it)) }
+                    // 재전송·재접속 때 같은 사건이 다시 올 수 있다 → msg_id 로 한 번만 기록
+                    if (CommandState.getEvents().none { it.event.msgId == e.msgId }) {
+                        CommandState.addEvent(e)
+                        AppLogger.rx("Event ${e.kind}: ${e.reason}")
+                    } else {
+                        return
+                    }
+                }
+                else -> {
+                    if (type.isNotEmpty()) AppLogger.log("Unknown Msg Type: $type")
+                    return
+                }
             }
-
-            // 5. Move Ack
-            if (type == "move_ack") {
-                val ack = gson.fromJson(text, MoveAck::class.java)
-                AppLogger.rx("Move Ack: ${ack.accepted}")
-                feedbackListener?.invoke(if (ack.accepted) "MOVE_SUCCESS" else "MOVE_FAILED: ${ack.reason}")
-                return
-            }
-
-            // Generic Log for unknown but structured messages
-            if (type.isNotEmpty()) {
-                AppLogger.log("Unknown Msg Type: $type")
-            }
-
+            notifyUpdate(json.optString("type"))
         } catch (e: Exception) {
             AppLogger.log("Error parsing message: ${e.message}")
             Log.e(TAG, "Parsing error", e)
@@ -288,77 +252,79 @@ object SocketManager {
     }
 
     /**
-     * Sends a structured request to the robot.
+     * Sends a stream message (heartbeat, drive, app_ack) — no retry.
+     * C 명령은 command() 로 보낸다.
      */
     fun send(request: RobotRequest) {
-        val json = gson.toJson(request)
-        
-        when (request) {
-            is ControlRequest -> {
-                if (request.swBits != lastLoggedSwBits || request.keyBits != lastLoggedKeyBits) {
-                    AppLogger.tx("Request State Change: ${CommandState.bitsToStateName(request.swBits)}, Key=${keyToDesc(request.keyBits)}")
-                    lastLoggedSwBits = request.swBits
-                    lastLoggedKeyBits = request.keyBits
-                }
-                sendRaw(json)
-            }
-            is MoveRequest -> {
-                AppLogger.tx("Move Request: (${request.x}, ${request.y}) [ID: ${request.msgId}]")
-                enqueueRetry(request.msgId, json, "move")
-            }
-            is GenerateCoveragePathRequest -> {
-                AppLogger.tx("Generate Coverage Path [ID: ${request.msgId}]")
-                enqueueRetry(request.msgId, json, "gen_cov_path")
-            }
-            is SelectCoveragePathRequest -> {
-                AppLogger.tx("Select Path Index: ${request.pathIndex} [ID: ${request.msgId}]")
-                enqueueRetry(request.msgId, json, "select_path")
-            }
-            is PoweroffRequest -> {
-                AppLogger.tx("Poweroff Request [ID: ${request.msgId}]")
-                enqueueRetry(request.msgId, json, "poweroff")
-            }
-            is GeneratePathRequest -> {
-                AppLogger.tx("GeneratePath Request [ID: ${request.msgId}]")
-                enqueueRetry(request.msgId, json, "generate_path")
-            }
-            is AppAck -> {
-                // No retry for Ack itself
-                sendRaw(json)
-            }
+        if (request is CommandRequest) {
+            command(request)
+            return
         }
+        sendRaw(gson.toJson(request))
     }
 
-    private fun sendRaw(json: String) {
+    /** 지금 조이스틱 값을 보낸다 (바뀔 때 즉시 + 원점이 아닌 동안 RobotConnectionService 가 0.1 s 마다). */
+    fun sendDrive() {
+        val kb = if (CommandState.canDrive()) CommandState.keyBits else 0
+        send(DriveRequest(keyBits = kb, speedBits = CommandState.speedBits))
+    }
+
+    /**
+     * C 명령을 보내고 ack 를 기다린다 (msg_id 로 1 s × 3 재전송, 비상정지는 0.2 s × 15).
+     * 로봇은 같은 msg_id 를 다시 실행하지 않고 같은 ack 를 보낸다.
+     *
+     * @param onResult ack 가 오면 그 ack, 끝내 안 오면 null (메인 스레드)
+     */
+    fun command(req: CommandRequest, onResult: ((Ack?) -> Unit)? = null) {
+        val json = gson.toJson(req)
+        val desc = when (req) {
+            is SetModeRequest -> "set_mode ${req.target}"
+            is ActionRequest -> "action ${req.name}"
+            else -> req.type
+        }
+        AppLogger.tx("$desc [ID: ${req.msgId}]")
+        val fast = req is EstopRequest
+        enqueueRetry(
+            req.msgId, json, desc,
+            if (fast) Config.ESTOP_RETRY_MS else Config.RETRY_TIMEOUT_MS,
+            if (fast) Config.ESTOP_MAX_RETRIES else Config.MAX_RETRIES,
+            onResult
+        )
+    }
+
+    private fun sendRaw(json: String): Boolean {
         Log.d(TAG, ">>> Sending: $json")
-        webSocket?.send(json) ?: Log.e(TAG, "Socket not connected")
+        val ws = webSocket
+        if (ws == null) {
+            Log.e(TAG, "Socket not connected")
+            return false
+        }
+        return ws.send(json)
     }
 
-    private fun enqueueRetry(msgId: String, json: String, cmdName: String) {
+    private fun enqueueRetry(
+        msgId: String, json: String, cmdName: String, timeoutMs: Long, maxRetries: Int, onResult: ((Ack?) -> Unit)?
+    ) {
         val runnable = object : Runnable {
             override fun run() {
                 val req = pendingRequests[msgId] ?: return
-                if (req.retryCount < MAX_RETRIES) {
+                if (req.retryCount < maxRetries) {
                     req.retryCount++
-                    AppLogger.tx("Retry ($cmdName) ${req.retryCount}/$MAX_RETRIES")
+                    AppLogger.tx("Retry ($cmdName) ${req.retryCount}/$maxRetries")
                     sendRaw(json)
-                    handler.postDelayed(this, RETRY_TIMEOUT_MS)
+                    handler.postDelayed(this, timeoutMs)
                 } else {
                     pendingRequests.remove(msgId)
                     AppLogger.log("Error: No response for $cmdName")
-                    feedbackListener?.invoke("${cmdName.uppercase()}_RETRY_EXHAUSTED")
+                    onResult?.invoke(null)
                 }
             }
         }
-        
-        pendingRequests[msgId] = PendingRequest(msgId, json, cmdName, 0, runnable)
+
+        pendingRequests[msgId] = PendingRequest(msgId, json, cmdName, 0, runnable, onResult)
         sendRaw(json)
-        handler.postDelayed(runnable, RETRY_TIMEOUT_MS)
+        handler.postDelayed(runnable, timeoutMs)
     }
 
     fun generateId() = UUID.randomUUID().toString().substring(0, 8)
-
-    private fun keyToDesc(key: Int) = when(key) {
-        0b1000 -> "FRONT"; 0b0100 -> "BACK"; 0b0010 -> "LEFT"; 0b0001 -> "RIGHT"; else -> "STOP"
-    }
 }

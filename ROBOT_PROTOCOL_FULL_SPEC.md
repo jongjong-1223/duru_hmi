@@ -1,3 +1,6 @@
+> **두루(duru-1) 앱은 이 문서가 아니라 `docs/DESIGN.md` 6절을 따른다** (2026-12-05). 이 문서는 장오토 프로토콜 원본으로 참고용.
+> 로봇 쪽 구현: DNC_DURU `SW/duru_ros2_ws/src/duru_hmi` (`app_bridge.py`, `protocol.py`).
+
 # 장오토 로봇 통신 프로토콜 종합 기술 명세서 (v1.1)
 
 본 문서는 Android 앱(HMI)과 로봇(ROS/Raspberry Pi) 간의 통신 방식 및 데이터 규격을 정의합니다.

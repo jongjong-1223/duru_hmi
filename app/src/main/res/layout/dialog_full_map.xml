@@ -8,12 +8,12 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Full Map View"
+        android:text="상대 위치 지도"
         android:textSize="18sp"
         android:textStyle="bold"
         android:padding="8dp" />
 
-    <com.example.duru_hmi.MapView
+    <com.example.duru_hmi.RelativeMapView
         android:id="@+id/mapViewFull"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

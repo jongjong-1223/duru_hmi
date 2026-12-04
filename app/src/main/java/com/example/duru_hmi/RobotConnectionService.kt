@@ -8,11 +8,14 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
-import com.example.duru_hmi.model.ControlRequest
+import com.example.duru_hmi.model.Heartbeat
 
 /**
  * Foreground Service to maintain Robot connection and heartbeat
  * even when the app is in background or screen is off.
+ * [장오토와 다름] 장오토는 0.5 s 마다 sw_bits·key_bits 를 한 메시지로 보냈다. 두루는 나눈다 (docs/DESIGN.md 5.1·6.4):
+ *  - heartbeat 0.5 s (로봇은 1.5 s 동안 없으면 연결 끊김)
+ *  - drive: 조이스틱이 원점이 아닌 동안 0.1 s 마다 (로봇은 0.35 s 끊기면 원점 = 속도 0). 바뀔 때는 화면이 바로 보낸다
  */
 class RobotConnectionService : Service() {
 
@@ -20,10 +23,13 @@ class RobotConnectionService : Service() {
     private val CHANNEL_ID = "RobotConnectionChannel"
     private val NOTIFICATION_ID = 1
 
+    private var tick = 0L
     private val txRunnable = object : Runnable {
         override fun run() {
-            sendCurrentCommand()
-            handler.postDelayed(this, Config.TX_PERIOD_MS)
+            tick++
+            if (CommandState.keyBits != 0) SocketManager.sendDrive()
+            if (tick % (Config.HEARTBEAT_PERIOD_MS / Config.DRIVE_PERIOD_MS) == 0L) SocketManager.send(Heartbeat())
+            handler.postDelayed(this, Config.DRIVE_PERIOD_MS)
         }
     }
 
@@ -43,16 +49,6 @@ class RobotConnectionService : Service() {
         handler.post(txRunnable)
         
         return START_STICKY
-    }
-
-    private fun sendCurrentCommand() {
-        SocketManager.send(ControlRequest(
-            swBits = CommandState.requestedSwBits,
-            keyBits = CommandState.keyBits,
-            speedBits = CommandState.speedBits,
-            videoBit = if (CommandState.isVideoOn) 1 else 0,
-            safeBit = if (CommandState.isSafeMode) 1 else 0
-        ))
     }
 
     override fun onBind(intent: Intent?): android.os.IBinder? = null

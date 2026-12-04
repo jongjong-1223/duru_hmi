@@ -2,150 +2,192 @@ package com.example.duru_hmi.model
 
 import com.google.gson.annotations.SerializedName
 
-/**
- * Base interface for all messages sent to the robot.
+/*
+ * 두루 앱 ↔ 로봇 메시지 (프로토콜 "duru-1", docs/DESIGN.md 6절, 로봇 쪽 duru_hmi/protocol.py·app_bridge.py).
+ * [장오토와 다름] 모든 메시지에 "type". 신뢰성 등급:
+ *  - S 스트림: Heartbeat, DriveRequest (앱→로봇) / DuruStatus, Telemetry, Diagnostics (로봇→앱)
+ *  - C 명령: CommandRequest (msg_id → 로봇이 Ack). SocketManager 가 1 s × 3 재전송 (비상정지는 0.2 s)
+ *  - R 알림: ParamSnapshot, ErrorEvent (msg_id → 앱이 AppAck)
+ * Gson 이 생성자를 부르도록 모든 필드에 기본값을 둔다 (빠진 필드가 null 로 들어오지 않게).
  */
+
+/** Base interface for all messages sent to the robot. */
 interface RobotRequest
 
-/**
- * Generic Ack sent by the app for reliable downlink messages.
- */
+/** C 등급 명령: 로봇이 같은 msg_id 로 ack 를 보낸다. */
+interface CommandRequest : RobotRequest {
+    val type: String
+    val msgId: String
+}
+
+// ── 앱 → 로봇 ──
+
+data class Heartbeat(
+    @SerializedName("type") val type: String = "heartbeat",
+    @SerializedName("t") val t: Long = System.currentTimeMillis()
+) : RobotRequest
+
+/** 조이스틱. key_bits·speed_bits 값은 장오토와 같다 (CommandState.KEY_*, SPEED_*). */
+data class DriveRequest(
+    @SerializedName("type") val type: String = "drive",
+    @SerializedName("key_bits") val keyBits: Int,
+    @SerializedName("speed_bits") val speedBits: Int
+) : RobotRequest
+
+data class SetModeRequest(
+    @SerializedName("type") override val type: String = "set_mode",
+    @SerializedName("msg_id") override val msgId: String,
+    @SerializedName("target") val target: String
+) : CommandRequest
+
+/** name: "home" | "estimator_reset" */
+data class ActionRequest(
+    @SerializedName("type") override val type: String = "action",
+    @SerializedName("msg_id") override val msgId: String,
+    @SerializedName("name") val name: String
+) : CommandRequest
+
+data class EstopRequest(
+    @SerializedName("type") override val type: String = "estop",
+    @SerializedName("msg_id") override val msgId: String
+) : CommandRequest
+
+data class EstopReleaseRequest(
+    @SerializedName("type") override val type: String = "estop_release",
+    @SerializedName("msg_id") override val msgId: String
+) : CommandRequest
+
+data class ParamSetRequest(
+    @SerializedName("type") override val type: String = "param_set",
+    @SerializedName("msg_id") override val msgId: String,
+    @SerializedName("values") val values: Map<String, Double>
+) : CommandRequest
+
+/** names 가 비면 전체 기본값 복원. */
+data class ParamResetRequest(
+    @SerializedName("type") override val type: String = "param_reset",
+    @SerializedName("msg_id") override val msgId: String,
+    @SerializedName("names") val names: List<String> = emptyList()
+) : CommandRequest
+
+/** R 등급 메시지 확인. */
 data class AppAck(
     @SerializedName("type") val type: String = "app_ack",
     @SerializedName("msg_id") val msgId: String
 ) : RobotRequest
 
-/**
- * Periodic heartbeat and state update message.
- */
-data class ControlRequest(
-    @SerializedName("sw_bits") val swBits: Int,
-    @SerializedName("key_bits") val keyBits: Int,
-    @SerializedName("speed_bits") val speedBits: Int,
-    @SerializedName("video_bit") val videoBit: Int,
-    @SerializedName("safe_bit") val safeBit: Int
-) : RobotRequest
+// ── 로봇 → 앱 ──
 
-/**
- * Command to move the robot to specific coordinates.
- */
-data class MoveRequest(
-    @SerializedName("msg_id") val msgId: String,
-    @SerializedName("command") val command: String = "move",
-    @SerializedName("x") val x: Double,
-    @SerializedName("y") val y: Double
-) : RobotRequest
-
-/**
- * Command to power off the Raspberry Pi.
- */
-data class PoweroffRequest(
-    @SerializedName("msg_id") val msgId: String,
-    @SerializedName("command") val command: String = "poweroff"
-) : RobotRequest
-
-/**
- * Command to generate a path.
- */
-data class GeneratePathRequest(
-    @SerializedName("msg_id") val msgId: String,
-    @SerializedName("command") val command: String = "generate_path",
-    @SerializedName("map_min_x") val mapMinX: String,
-    @SerializedName("map_max_x") val mapMaxX: String,
-    @SerializedName("map_top_y") val mapTopY: String,
-    @SerializedName("map_bottom_y") val mapBottomY: String,
-    @SerializedName("field_top_y") val fieldTopY: String,
-    @SerializedName("field_bottom_y") val fieldBottomY: String,
-    @SerializedName("crop_x") val cropX: String
-) : RobotRequest
-
-/**
- * Command to generate a ㄹ-shaped coverage path based on a polygon.
- */
-data class GenerateCoveragePathRequest(
-    @SerializedName("msg_id") val msgId: String,
-    @SerializedName("command") val command: String = "generate_coverage_path",
-    @SerializedName("polygon") val polygon: List<Point>,
-    @SerializedName("edge_safety_dist") val edgeSafetyDist: List<Double>,
-    @SerializedName("robot_radius") val robotRadius: Double,
-    @SerializedName("yaw_deg") val yawDeg: Double,
-    @SerializedName("ridge_spacing") val ridgeSpacing: Double,
-    @SerializedName("headland_length") val headlandLength: Double
-) : RobotRequest
-
-/**
- * Result of coverage path generation, containing two candidate paths.
- */
-data class CoveragePathResult(
-    @SerializedName("type") val type: String = "coverage_path_result",
-    @SerializedName("msg_id") val msgId: String,
-    @SerializedName("paths") val paths: List<CoveragePath>
+data class Hello(
+    @SerializedName("protocol") val protocol: String = "",
+    @SerializedName("robot") val robot: String = "",
+    @SerializedName("state") val state: String = ""
 )
 
-data class CoveragePath(
-    @SerializedName("first_row_side") val firstRowSide: String, // "near" or "far"
-    @SerializedName("rect_length") val rectLength: Double,
-    @SerializedName("rect_width") val rectWidth: Double,
-    @SerializedName("work_len") val workLen: Double,
-    @SerializedName("n_ridges") val nRidges: Int,
-    @SerializedName("start_headland_corners") val startHeadlandCorners: List<Point>? = null,
-    @SerializedName("far_headland_corners") val farHeadlandCorners: List<Point>? = null,
-    @SerializedName("waypoints") val waypoints: List<Waypoint>
-)
-
-data class Waypoint(
-    @SerializedName("x") val x: Double,
-    @SerializedName("y") val y: Double,
-    @SerializedName("kind") val kind: String // start, work_start, work_end, turn_out, turn_in, end
-)
-
-/**
- * Command to select one of the generated candidate paths.
- */
-data class SelectCoveragePathRequest(
-    @SerializedName("msg_id") val msgId: String,
-    @SerializedName("ref_msg_id") val refMsgId: String,
-    @SerializedName("command") val command: String = "select_coverage_path",
-    @SerializedName("path_index") val pathIndex: Int
-) : RobotRequest
-
-/**
- * Robot's current full status broadcast (Streaming).
- */
-data class RobotStatus(
-    @SerializedName("current_state") val state: String,
-    @SerializedName("in_error") val inError: Boolean,
-    @SerializedName("error_reason") val errorReason: String? = null,
-    @SerializedName("tag_x") val tagX: Double? = null,
-    @SerializedName("tag_y") val tagY: Double? = null,
-    @SerializedName("tag_ori") val tagOri: Double? = null,
-    @SerializedName("tag_vel") val tagVel: Double? = null,
-    @SerializedName("tag_yaw_rate") val tagYawRate: Double? = null,
-    @SerializedName("calibration_complete") val calibrationComplete: Boolean? = null,
-    @SerializedName("path_selected") val pathSelected: Boolean? = null
-)
-
-/**
- * Vector Map Data received from the robot.
- */
-data class MapData(
-    @SerializedName("type") val type: String = "map_data",
+data class Ack(
     @SerializedName("msg_id") val msgId: String? = null,
-    @SerializedName("obstacles") val obstacles: List<List<Point>>? = null,
-    @SerializedName("map") val map: List<Point>? = null
+    @SerializedName("accepted") val accepted: Boolean = false,
+    @SerializedName("reason") val reason: String = "",
+    @SerializedName("state") val state: String? = null
 )
 
-data class Point(
-    @SerializedName("x") val x: Double,
-    @SerializedName("y") val y: Double
+/** 2 Hz + 바뀔 때. diag = 그룹 → 레벨 (0 OK, 1 WARN, 2 ERROR, 3 STALE). */
+data class DuruStatus(
+    @SerializedName("state") val state: String = "",
+    @SerializedName("in_error") val inError: Boolean = false,
+    @SerializedName("error_reason") val errorReason: String = "",
+    @SerializedName("estop") val estop: Boolean? = null,
+    @SerializedName("home_ok") val homeOk: Boolean? = null,
+    @SerializedName("pcb_link") val pcbLink: Boolean = false,
+    @SerializedName("mux") val mux: String = "",
+    @SerializedName("mpc_state") val mpcState: String = "",
+    @SerializedName("stop_seq") val stopSeq: String = "",
+    @SerializedName("link_alive") val linkAlive: Boolean = false,
+    @SerializedName("diag") val diag: Map<String, Int> = emptyMap()
 )
 
-/**
- * Response from the robot for a move command.
- */
-data class MoveAck(
-    @SerializedName("type") val type: String = "move_ack",
+/** 뒷차 기준 앞차 상대 자세 (x 앞, y 왼쪽, 반시계 +). */
+data class LeaderTlm(
+    @SerializedName("status") val status: String = "",
+    @SerializedName("dx") val dx: Double = 0.0,
+    @SerializedName("dy") val dy: Double = 0.0,
+    @SerializedName("dpsi") val dpsi: Double = 0.0,
+    @SerializedName("gap") val gap: Double = 0.0,
+    @SerializedName("v") val v: Double = 0.0,
+    @SerializedName("omega") val omega: Double = 0.0
+)
+
+/** 순서 I1-R1, I1-R2, I2-R1, I2-R2 [m]. */
+data class UwbTlm(
+    @SerializedName("r") val r: List<Double> = emptyList(),
+    @SerializedName("valid") val valid: List<Boolean> = emptyList()
+)
+
+/** 레버 [deg, + = 전진]. turn = "S" | "L" | "R". */
+data class LeverTlm(
+    @SerializedName("cmd") val cmd: Double? = null,
+    @SerializedName("mode") val mode: Int? = null,
+    @SerializedName("turn") val turn: String? = null,
+    @SerializedName("actual") val actual: Double? = null
+)
+
+/** 10 Hz. hz 키: uwb, imu, pcb, leader, mpc. */
+data class Telemetry(
+    @SerializedName("t") val t: Double = 0.0,
+    @SerializedName("leader") val leader: LeaderTlm? = null,
+    @SerializedName("uwb") val uwb: UwbTlm? = null,
+    @SerializedName("lever") val lever: LeverTlm? = null,
+    @SerializedName("hz") val hz: Map<String, Double> = emptyMap(),
+    @SerializedName("mpc_ms") val mpcMs: Double? = null
+)
+
+/** items 한 줄 = [항목, 레벨, 메시지]. */
+data class DiagGroup(
+    @SerializedName("level") val level: Int = 3,
+    @SerializedName("items") val items: List<List<Any>> = emptyList()
+)
+
+data class Diagnostics(
+    @SerializedName("groups") val groups: Map<String, DiagGroup> = emptyMap()
+)
+
+data class CarrierGeo(
+    @SerializedName("length_m") val lengthM: Double = 2.3,
+    @SerializedName("tag_i1_xyz") val tagI1: List<Double> = listOf(-1.15, 0.55, 0.0),
+    @SerializedName("tag_i2_xyz") val tagI2: List<Double> = listOf(-1.15, -0.55, 0.0)
+)
+
+data class FollowerGeo(
+    @SerializedName("length_m") val lengthM: Double = 2.3,
+    @SerializedName("width_m") val widthM: Double = 1.2,
+    @SerializedName("anchor_r1_xyz") val anchorR1: List<Double> = listOf(1.15, 0.55, 0.0),
+    @SerializedName("anchor_r2_xyz") val anchorR2: List<Double> = listOf(1.15, -0.55, 0.0)
+)
+
+/** 센서 장착 위치 (duru_description vehicle_geometry.yaml). 지도 그리기에 쓴다. */
+data class Geometry(
+    @SerializedName("measured") val measured: Boolean = false,
+    @SerializedName("carrier") val carrier: CarrierGeo = CarrierGeo(),
+    @SerializedName("follower") val follower: FollowerGeo = FollowerGeo()
+)
+
+/** R 등급. 파라미터(values·limits·defaults·live)는 6단계에서 채워진다. */
+data class ParamSnapshot(
     @SerializedName("msg_id") val msgId: String? = null,
-    @SerializedName("accepted") val accepted: Boolean,
-    @SerializedName("reason") val reason: String? = null
+    @SerializedName("values") val values: Map<String, Double> = emptyMap(),
+    @SerializedName("limits") val limits: Map<String, List<Double>> = emptyMap(),
+    @SerializedName("defaults") val defaults: Map<String, Double> = emptyMap(),
+    @SerializedName("live") val live: Map<String, Boolean> = emptyMap(),
+    @SerializedName("geometry") val geometry: Geometry? = null,
+    @SerializedName("levels") val levels: Map<String, Double> = emptyMap()
+)
+
+/** R 등급. kind = "error" (ERROR 진입) | "link_lost" (AUTO 중 앱 끊김 → MANUAL). */
+data class ErrorEvent(
+    @SerializedName("msg_id") val msgId: String? = null,
+    @SerializedName("kind") val kind: String = "",
+    @SerializedName("state") val state: String = "",
+    @SerializedName("reason") val reason: String = "",
+    @SerializedName("group") val group: String = "",
+    @SerializedName("t") val t: Double = 0.0
 )
