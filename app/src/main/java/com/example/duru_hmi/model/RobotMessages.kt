@@ -88,7 +88,9 @@ data class Ack(
     @SerializedName("msg_id") val msgId: String? = null,
     @SerializedName("accepted") val accepted: Boolean = false,
     @SerializedName("reason") val reason: String = "",
-    @SerializedName("state") val state: String? = null
+    @SerializedName("state") val state: String? = null,
+    @SerializedName("applied") val applied: List<String> = emptyList(),          // param_set/reset
+    @SerializedName("need_restart") val needRestart: List<String> = emptyList()  // 추정기 다시 시작한 것
 )
 
 /** 2 Hz + 바뀔 때. diag = 그룹 → 레벨 (0 OK, 1 WARN, 2 ERROR, 3 STALE). */
@@ -171,13 +173,23 @@ data class Geometry(
     @SerializedName("follower") val follower: FollowerGeo = FollowerGeo()
 )
 
-/** R 등급. 파라미터(values·limits·defaults·live)는 6단계에서 채워진다. */
+/** 파라미터 표시 정보. choices 가 있으면 그 값만. */
+data class ParamMeta(
+    @SerializedName("label") val label: String = "",
+    @SerializedName("unit") val unit: String = "",
+    @SerializedName("group") val group: String = "",
+    @SerializedName("choices") val choices: List<Double> = emptyList()
+)
+
+/** R 등급. 값·기본값·범위·live(false = 바꾸면 추정기 다시 시작)·표시 정보·바꿀 수 있는 상태. */
 data class ParamSnapshot(
     @SerializedName("msg_id") val msgId: String? = null,
     @SerializedName("values") val values: Map<String, Double> = emptyMap(),
     @SerializedName("limits") val limits: Map<String, List<Double>> = emptyMap(),
     @SerializedName("defaults") val defaults: Map<String, Double> = emptyMap(),
     @SerializedName("live") val live: Map<String, Boolean> = emptyMap(),
+    @SerializedName("meta") val meta: Map<String, ParamMeta> = emptyMap(),
+    @SerializedName("editable_states") val editableStates: List<String> = emptyList(),
     @SerializedName("geometry") val geometry: Geometry? = null,
     @SerializedName("levels") val levels: Map<String, Double> = emptyMap()
 )

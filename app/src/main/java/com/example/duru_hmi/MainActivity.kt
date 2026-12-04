@@ -84,6 +84,7 @@ class MainActivity : AppCompatActivity() {
                 R.id.nav_control -> ControlFragment()
                 R.id.nav_diagnostics -> DiagnosticsFragment()
                 R.id.nav_graph -> GraphFragment()
+                R.id.nav_params -> ParamsFragment()
                 else -> ControlFragment()
             }
             showFragment(f)
@@ -128,6 +129,7 @@ class MainActivity : AppCompatActivity() {
         val bottomArea = root.findViewById<View>(R.id.bottomControl)
             ?: root.findViewById<View>(R.id.rangeControlArea)
             ?: root.findViewById<View>(R.id.diagScroll)
+            ?: root.findViewById<View>(R.id.paramBottom)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())

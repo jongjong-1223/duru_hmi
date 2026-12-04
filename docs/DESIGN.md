@@ -250,7 +250,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 | MPC 비용 | `mpc_q_lon`, `mpc_q_lat`, `mpc_q_psi`, `mpc_r_du`, `mpc_w_sw` | `mpc_node` | 됨 |
 | 추종 | `d_follow`, `close_gap`, `leader_grace`, `lever_max` | `mpc_node` | 됨 |
 | UWB 배치 | 앞차 태그 좌우 간격 (I1–I2), 뒷차 앵커 좌우 간격 (R1–R2) | 추정기 | 추정기 다시 시작 |
-| UWB 높이 차 | 앞차 태그 높이 − 뒷차 앵커 높이 | 추정기 | 추정기 다시 시작. **추정기 코드 수정 필요**: 지금은 z 를 무시하므로 거리를 `sqrt(r² − Δz²)` 로 바꿔 써야 한다 |
+| UWB 높이 차 | 앞차 태그 높이 − 뒷차 앵커 높이 | 추정기 | 추정기 다시 시작. 추정기가 거리를 `sqrt(r² − Δz²)` 로 고쳐 쓴다 (6단계에서 넣음) |
 | 추정기 | `uwb_sigma`, `max_rms`, `gyro_sign` | `jones_estimator` | 다시 시작 |
 
 - **변경할 수 있는 때**: INIT 과 MANUAL 에서만. 항목마다 최소·최대가 있고 범위를 넘으면 거부한다.
@@ -372,5 +372,11 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 - **drive**: 브리지는 마지막 drive 뒤 1 s 동안만 `/drive_cmd_manual` 을 낸다 (콘솔 `duru drive` 와 안 부딪히게). 그 뒤는 `drive_mux` 가 속도 0.
 - **지도**: 장오토 `MapView` 는 전역 지도(경계·ㄹ자 경로)라 재사용하지 않고 `RelativeMapView` 를 새로 만들었다.
 - **그래프**: 선회는 레버 그래프에 L = +1, R = −1 로 같이 그린다. 정지 시퀀스 단계는 조작 탭 글자로만 보인다.
-- **파라미터 탭·`param_set`**: 7절 6단계에서 한다 (지금 브리지는 거부).
+- **파라미터 (6단계, `feature/runtime-params`)**:
+  - 항목·범위·표시 이름은 로봇 `duru_hmi/params.py` 한 곳. 앱은 `param_snapshot` 의 `meta`·`limits`·`defaults`·`editable_states` 로 칸을 만든다 (앱에 목록 없음).
+  - UWB 간격은 지금 두 점의 가운데를 두고 ±간격/2 로 놓는다. 높이 차는 태그 z = 앵커 평균 z + 높이 차.
+  - 브리지가 `mpc_node` → `jones_estimator` 순으로 넣고, 뒤가 실패하면 앞을 되돌린다. 적용 성공한 것만 저장.
+  - `mpc_node` 는 `/mpc/enable` 중 거부 (2중 보호, 상태 검사는 브리지). 바꾸면 MPC 를 새로 만들고 기준을 리셋.
+  - 추정기 항목은 모두 다시 시작 (`live=false`) — 설계의 "추정기 다시 시작"과 같다. `uwb_sigma` 도 필터 공분산에 들어가므로 같이 묶었다.
+  - 기본값 복원은 전체만 (앱 버튼 하나). 프로토콜은 이름 목록도 받는다.
 - 앱은 이 Pi 에서 빌드하지 못한다 (aapt2 가 x86_64 전용). Android Studio 에서 빌드·확인할 것.
