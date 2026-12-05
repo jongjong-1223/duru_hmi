@@ -1,0 +1,214 @@
+{
+  "defaults": {
+    "carrier_width": 1.2,
+    "carrier_length": 2.3,
+    "uwb_dz": 0.0,
+    "bumper_gap": 1.5,
+    "r_x_variance": 0.000324,
+    "r_y_variance": 0.0081,
+    "r_yaw_variance": 6.25,
+    "q_follower_speed": 6.25e-06,
+    "q_follower_yaw": 1e-08,
+    "q_leader_accel": 0.0001,
+    "q_leader_curvature": 2.5e-05,
+    "mpc_q_lon": 5.0,
+    "mpc_q_lat": 5.0,
+    "mpc_q_psi": 4.0,
+    "mpc_r_du": 0.2,
+    "mpc_w_sw": 8.0,
+    "mpc_switch_cost_after_hold": 0.25
+  },
+  "meta": {
+    "carrier_width": {
+      "label": "앞차 차폭",
+      "unit": "m",
+      "group": "차량과 추종",
+      "choices": []
+    },
+    "carrier_length": {
+      "label": "앞차 전장",
+      "unit": "m",
+      "group": "차량과 추종",
+      "choices": []
+    },
+    "uwb_dz": {
+      "label": "앞차 태그 − 뒷차 앵커 높이",
+      "unit": "m",
+      "group": "차량과 추종",
+      "choices": []
+    },
+    "bumper_gap": {
+      "label": "목표 차간 간격 (범퍼 사이)",
+      "unit": "m",
+      "group": "차량과 추종",
+      "choices": []
+    },
+    "r_x_variance": {
+      "label": "종방향 측위 오차",
+      "unit": "m²",
+      "group": "측정 잡음 R",
+      "choices": []
+    },
+    "r_y_variance": {
+      "label": "횡방향 측위 오차",
+      "unit": "m²",
+      "group": "측정 잡음 R",
+      "choices": []
+    },
+    "r_yaw_variance": {
+      "label": "상대 헤딩 측위 오차",
+      "unit": "°²",
+      "group": "측정 잡음 R",
+      "choices": []
+    },
+    "q_follower_speed": {
+      "label": "팔로워 속도 오차 (X/Y 공통)",
+      "unit": "m²",
+      "group": "프로세스 잡음 Q (20 Hz 기준)",
+      "choices": []
+    },
+    "q_follower_yaw": {
+      "label": "팔로워 요레이트 오차",
+      "unit": "rad²",
+      "group": "프로세스 잡음 Q (20 Hz 기준)",
+      "choices": []
+    },
+    "q_leader_accel": {
+      "label": "리더 가감속",
+      "unit": "(m/s)²",
+      "group": "프로세스 잡음 Q (20 Hz 기준)",
+      "choices": []
+    },
+    "q_leader_curvature": {
+      "label": "리더 곡률 변화",
+      "unit": "1/m²",
+      "group": "프로세스 잡음 Q (20 Hz 기준)",
+      "choices": []
+    },
+    "mpc_q_lon": {
+      "label": "종방향 오차 가중",
+      "unit": "",
+      "group": "MPC 비용",
+      "choices": []
+    },
+    "mpc_q_lat": {
+      "label": "횡방향 오차 가중",
+      "unit": "",
+      "group": "MPC 비용",
+      "choices": []
+    },
+    "mpc_q_psi": {
+      "label": "헤딩 오차 가중",
+      "unit": "",
+      "group": "MPC 비용",
+      "choices": []
+    },
+    "mpc_r_du": {
+      "label": "레버 평활화",
+      "unit": "",
+      "group": "MPC 비용",
+      "choices": []
+    },
+    "mpc_w_sw": {
+      "label": "모드 전환 비용",
+      "unit": "",
+      "group": "MPC 비용",
+      "choices": []
+    },
+    "mpc_switch_cost_after_hold": {
+      "label": "유지 후 모드 전환 비용",
+      "unit": "",
+      "group": "MPC 비용",
+      "choices": []
+    }
+  },
+  "limits": {
+    "carrier_width": [
+      0.1,
+      10.0
+    ],
+    "carrier_length": [
+      0.1,
+      10.0
+    ],
+    "uwb_dz": [
+      -1.5,
+      1.5
+    ],
+    "bumper_gap": [
+      0.0,
+      8.0
+    ],
+    "r_x_variance": [
+      4e-06,
+      0.25
+    ],
+    "r_y_variance": [
+      2.5e-05,
+      1.0
+    ],
+    "r_yaw_variance": [
+      0.010000000000000002,
+      900.0
+    ],
+    "q_follower_speed": [
+      0.0,
+      0.25
+    ],
+    "q_follower_yaw": [
+      0.0,
+      0.25
+    ],
+    "q_leader_accel": [
+      0.0,
+      0.25
+    ],
+    "q_leader_curvature": [
+      0.0,
+      0.25
+    ],
+    "mpc_q_lon": [
+      0.0,
+      100.0
+    ],
+    "mpc_q_lat": [
+      0.0,
+      100.0
+    ],
+    "mpc_q_psi": [
+      0.0,
+      100.0
+    ],
+    "mpc_r_du": [
+      0.0,
+      10.0
+    ],
+    "mpc_w_sw": [
+      0.0,
+      100.0
+    ],
+    "mpc_switch_cost_after_hold": [
+      0.0,
+      100.0
+    ]
+  },
+  "live": {
+    "carrier_width": true,
+    "carrier_length": true,
+    "uwb_dz": false,
+    "bumper_gap": true,
+    "r_x_variance": false,
+    "r_y_variance": false,
+    "r_yaw_variance": false,
+    "q_follower_speed": false,
+    "q_follower_yaw": false,
+    "q_leader_accel": false,
+    "q_leader_curvature": false,
+    "mpc_q_lon": true,
+    "mpc_q_lat": true,
+    "mpc_q_psi": true,
+    "mpc_r_du": true,
+    "mpc_w_sw": true,
+    "mpc_switch_cost_after_hold": true
+  }
+}

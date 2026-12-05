@@ -22,42 +22,47 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
 
-        <com.example.duru_hmi.RelativeMapView
-            android:id="@+id/relMap"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-
-        <!-- 레버·정지 시퀀스 (오른쪽 위) -->
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top|end"
-            android:layout_margin="8dp"
-            android:background="#D0FFFFFF"
-            android:orientation="vertical"
-            android:padding="6dp">
-            <TextView
-                android:id="@+id/tvLever"
-                android:layout_width="wrap_content"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <com.example.duru_hmi.RelativeMapView
+                android:id="@+id/relMap"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="레버 -"
-                android:textColor="@color/uos_blue"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/tvSeq"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="정지 시퀀스 -"
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
-            <TextView
-                android:id="@+id/tvRequested"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=""
-                android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:orientation="vertical"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp">
+                <TextView
+                    android:id="@+id/tvLever"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="레버 -"
+                    android:textColor="@color/uos_blue"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/tvSeq"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="정지 시퀀스 -"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/tvRequested"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -93,7 +98,6 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
                 <Button android:id="@+id/btnHome" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="호밍" android:textSize="11sp" android:padding="0dp" android:layout_margin="2dp" />
-                <Button android:id="@+id/btnEstReset" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1" android:text="추정 다시 시작" android:textSize="11sp" android:padding="0dp" android:layout_margin="2dp" />
             </LinearLayout>
 
             <!-- Joystick Area -->

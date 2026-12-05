@@ -1,5 +1,6 @@
 package com.example.duru_hmi
 
+import android.os.SystemClock
 import com.example.duru_hmi.model.*
 
 /**
@@ -27,23 +28,29 @@ object CommandState {
     @Volatile var lastTelemetry: Telemetry? = null
     @Volatile var lastDiagnostics: Diagnostics? = null
     @Volatile var paramSnapshot: ParamSnapshot? = null
+    @Volatile var statusReceivedAt = 0L
+    @Volatile private var telemetryReceivedAt = 0L
 
     val currentState: String get() = status.state
-    val protocolOk: Boolean get() = robotProtocol.isEmpty() || robotProtocol == Config.PROTOCOL
+    val protocolOk: Boolean get() = robotProtocol == Config.PROTOCOL
+    val statusReady: Boolean get() = connected && protocolOk && status.stateValid &&
+        SystemClock.elapsedRealtime() - statusReceivedAt <= Config.STATUS_TIMEOUT_MS
 
-    /** 조이스틱을 받아도 되는가: 연결됨 + 프로토콜 같음 + MANUAL. */
-    fun canDrive(): Boolean = connected && protocolOk && status.state == "MANUAL"
+    fun canDrive(): Boolean = statusReady && status.state == "MANUAL" &&
+        !status.inError && status.estop != true && pendingMode == null
 
     // ── 텔레메트리 기록 (그래프 60 s, 지도 자취 10 s) ──
     data class TelemetryPoint(val timeMs: Long, val tlm: Telemetry)
     private val tlmHistory = ArrayDeque<TelemetryPoint>()
 
     fun addTelemetry(t: Telemetry) {
+        val time = if (t.clockNs > 0L) t.clockNs / 1_000_000 else (t.t * 1000).toLong()
         lastTelemetry = t
-        val now = System.currentTimeMillis()
+        telemetryReceivedAt = SystemClock.elapsedRealtime()
         synchronized(tlmHistory) {
-            tlmHistory.addLast(TelemetryPoint(now, t))
-            while (tlmHistory.isNotEmpty() && now - tlmHistory.first().timeMs > Config.GRAPH_HISTORY_MS) {
+            if (tlmHistory.isNotEmpty() && time < tlmHistory.last().timeMs) tlmHistory.clear()
+            tlmHistory.addLast(TelemetryPoint(time, t))
+            while (tlmHistory.isNotEmpty() && time - tlmHistory.first().timeMs > Config.GRAPH_HISTORY_MS) {
                 tlmHistory.removeFirst()
             }
         }
@@ -51,13 +58,14 @@ object CommandState {
 
     fun getTelemetryHistory(): List<TelemetryPoint> = synchronized(tlmHistory) { tlmHistory.toList() }
 
-    /** 최근 TRAIL_MS 동안 앞차 위치 (추정 OK 인 것만). */
-    fun getLeaderTrail(): List<Pair<Double, Double>> {
-        val now = System.currentTimeMillis()
-        return getTelemetryHistory()
-            .filter { now - it.timeMs <= Config.TRAIL_MS && it.tlm.leader?.status == "OK" }
-            .mapNotNull { p -> p.tlm.leader?.let { Pair(it.dx, it.dy) } }
+    fun graphNowMs(): Long = synchronized(tlmHistory) {
+        val latest = tlmHistory.lastOrNull()?.timeMs ?: return@synchronized 0L
+        latest + (SystemClock.elapsedRealtime() - telemetryReceivedAt).coerceIn(0L, 1_000L)
     }
+
+    fun mapTelemetry(): Telemetry? = lastTelemetry
+        ?.takeIf { connected && SystemClock.elapsedRealtime() - telemetryReceivedAt <= Config.STATUS_TIMEOUT_MS }
+        ?.let { if (statusReady && status.state == "AUTO") it else it.copy(leader = null, paths = null) }
 
     // ── 사건 (error_event) ──
     data class EventEntry(val timeMs: Long, val event: ErrorEvent)
@@ -78,8 +86,15 @@ object CommandState {
      */
     fun reset() {
         connected = false
+        clearRobotSession()
+        synchronized(events) { events.clear() }
+        AppLogger.clear()
+    }
+
+    fun clearRobotSession() {
         robotProtocol = ""
         status = DuruStatus()
+        statusReceivedAt = 0L
         keyBits = 0
         speedBits = SPEED_MED
         pendingMode = null
@@ -87,8 +102,6 @@ object CommandState {
         lastDiagnostics = null
         paramSnapshot = null
         synchronized(tlmHistory) { tlmHistory.clear() }
-        synchronized(events) { events.clear() }
-        AppLogger.clear()
     }
 
     fun keyToDesc(key: Int) = when (key) {

@@ -14,7 +14,7 @@ import com.example.duru_hmi.model.*
 /**
  * 조작 탭 (docs/DESIGN.md 5절, 장오토 ControlFragment 자리).
  * - 모드 요청 MANUAL / AUTO (set_mode → ack, 거부면 사유 대화상자)
- * - 호밍 / 추정 다시 시작 (action)
+ * - 호밍 (action). 추정 다시 시작 버튼은 2026-12-05 없앰 (추정기가 AUTO 들어갈 때마다 새로 시작)
  * - 조이스틱·속도 바: 장오토와 같다 (문턱 0.3, 한 방향만). MANUAL 이 아니면 받지 않는다
  *   바뀌면 바로 drive 를 보내고, 원점이 아닌 동안은 RobotConnectionService 가 0.1 s 마다 다시 보낸다
  * - 상대 위치 지도 (RelativeMapView), 레버 지령/실제, 정지 시퀀스 단계
@@ -37,7 +37,15 @@ class ControlFragment : Fragment() {
             when (type) {
                 "telemetry" -> updateMap()
                 "param_snapshot" -> applySnapshot()
-                else -> syncUi()
+                "connection" -> {
+                    applySnapshot()
+                    updateMap()
+                    syncUi()
+                }
+                else -> {
+                    updateMap()
+                    syncUi()
+                }
             }
         }
     }
@@ -63,7 +71,6 @@ class ControlFragment : Fragment() {
         view.findViewById<Button>(R.id.btnManual).setOnClickListener { requestMode("MANUAL") }
         view.findViewById<Button>(R.id.btnAuto).setOnClickListener { requestMode("AUTO") }
         view.findViewById<Button>(R.id.btnHome).setOnClickListener { confirmAction("home", "호밍", "레버를 끝까지 움직여 원점을 잡습니다. 진행할까요?") }
-        view.findViewById<Button>(R.id.btnEstReset).setOnClickListener { confirmAction("estimator_reset", "추정 다시 시작", "상대 위치 추정을 처음부터 다시 합니다. 진행할까요?") }
 
         setupSpeedSlider()
 
@@ -124,17 +131,14 @@ class ControlFragment : Fragment() {
             showDialog("연결 안 됨", "로봇에 연결되어 있지 않습니다.")
             return
         }
-        if (!CommandState.protocolOk) {
-            showDialog("프로토콜 다름", "앱(${Config.PROTOCOL})과 로봇(${CommandState.robotProtocol})의 프로토콜이 다릅니다. 앱을 업데이트하세요.")
+        if (!CommandState.statusReady) {
+            showDialog("로봇 상태 확인 중", "로봇의 최신 상태를 받은 뒤 다시 요청하세요.")
             return
         }
-        CommandState.pendingMode = target
-        syncUi()
-        SocketManager.command(SetModeRequest(msgId = SocketManager.generateId(), target = target)) { ack ->
-            CommandState.pendingMode = null
-            if (!isAdded) return@command
+        SocketManager.requestMode(target) { ack ->
+            if (!isAdded) return@requestMode
             when {
-                ack == null -> showDialog("응답 없음", "로봇이 모드 요청($target)에 답하지 않습니다.")
+                ack == null -> showDialog("상태 확인 실패", "로봇이 $target 상태로 바뀌었다는 응답을 받지 못했습니다.")
                 !ack.accepted -> showDialog("$target 거부", ack.reason.ifEmpty { "사유 없음" })
             }
             syncUi()
@@ -165,14 +169,14 @@ class ControlFragment : Fragment() {
     }
 
     private fun applySnapshot() {
-        val p = CommandState.paramSnapshot ?: return
-        relMap.setGeometry(p.geometry)
-        relMap.setTargets(p.values["d_follow"], p.values["close_gap"])
+        val p = CommandState.paramSnapshot
+        relMap.setGeometry(p?.geometry)
+        relMap.setTargetGap(p?.values?.get("bumper_gap"))
     }
 
     private fun updateMap() {
-        val t = CommandState.lastTelemetry
-        relMap.setData(t?.leader, t?.uwb, CommandState.getLeaderTrail())
+        val t = CommandState.mapTelemetry()
+        relMap.setTelemetry(t)
         val lv = t?.lever
         tvLever.text = if (lv == null) "레버 -" else
             "레버 지령 ${fmtDeg(lv.cmd)} / 실제 ${fmtDeg(lv.actual)}  선회 ${lv.turn ?: "-"}"
@@ -186,23 +190,26 @@ class ControlFragment : Fragment() {
         val canDrive = CommandState.canDrive()
 
         tvSeq.text = "정지 시퀀스 ${s.stopSeq.ifEmpty { "-" }}  ·  선택기 ${s.mux.ifEmpty { "-" }}"
-        tvRequested.text = CommandState.pendingMode?.let { "요청 중: $it" } ?: ""
+        val target = CommandState.pendingMode
+        tvRequested.text = target?.let { "요청 중: $it" } ?: ""
+        tvRequested.visibility = if (target == null) View.GONE else View.VISIBLE
 
         val blue = Color.parseColor("#005EB8")
         val gray = Color.parseColor("#BDBDBD")
         val green = Color.parseColor("#2E7D32")
-        val ok = CommandState.connected && CommandState.protocolOk
+        val ok = CommandState.statusReady && CommandState.pendingMode == null
         view?.findViewById<Button>(R.id.btnManual)?.apply {
+            isEnabled = ok && s.state in setOf("AUTO", "ERROR")
             setBackgroundColor(if (s.state == "MANUAL") green else if (ok) blue else gray)
             setTextColor(Color.WHITE)
         }
         view?.findViewById<Button>(R.id.btnAuto)?.apply {
+            isEnabled = ok && s.state == "MANUAL"
             setBackgroundColor(if (s.state == "AUTO") green else if (ok && s.state == "MANUAL") blue else gray)
             setTextColor(Color.WHITE)
         }
         val actionOk = ok && s.state != "AUTO"
         view?.findViewById<Button>(R.id.btnHome)?.isEnabled = actionOk
-        view?.findViewById<Button>(R.id.btnEstReset)?.isEnabled = actionOk
 
         joystick.alpha = if (canDrive) 1f else 0.35f
         if (!canDrive && CommandState.keyBits != 0) {

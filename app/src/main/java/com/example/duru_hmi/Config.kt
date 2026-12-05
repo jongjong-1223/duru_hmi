@@ -25,6 +25,7 @@ object Config {
 
     const val HEARTBEAT_PERIOD_MS = 500L   // 로봇은 1.5 s 동안 없으면 연결 끊김으로 본다
     const val DRIVE_PERIOD_MS = 100L       // 조이스틱이 원점이 아닌 동안 재전송 (로봇은 0.35 s 끊기면 원점)
+    const val STATUS_TIMEOUT_MS = 1500L
     const val RETRY_TIMEOUT_MS = 1000L     // C 명령 재전송 간격
     const val MAX_RETRIES = 3
     const val ESTOP_RETRY_MS = 200L        // 비상정지는 ack 가 올 때까지 빠르게 재전송
@@ -32,7 +33,6 @@ object Config {
     const val RELEASE_HOLD_MS = 2000L      // 비상정지 해제 버튼은 2 s 길게 눌러야 보낸다
 
     const val GRAPH_HISTORY_MS = 60_000L   // 그래프 보관
-    const val TRAIL_MS = 10_000L           // 지도의 앞차 자취
 
     // 마지막으로 연결에 성공한 주소 (SharedPreferences)
     const val PREFS = "duru_hmi"

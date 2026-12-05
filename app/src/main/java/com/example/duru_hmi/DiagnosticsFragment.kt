@@ -15,7 +15,8 @@ import java.util.*
 /**
  * 진단 탭 (새 탭, 장오토에 없음). 로봇 diagnostics(1 Hz) 의 그룹·항목과 최근 사건(error_event)을 보인다.
  * 그룹 뜻 (duru_mission/config/diagnostic_analyzers.yaml):
- *  Drive·System = 수동 운전에 필요 (ERROR 면 MANUAL·AUTO → ERROR), Sensors·Perception·MPC = 자동에만, HMI = 표시만
+ *  Drive·System = 수동 운전에 필요 (ERROR 면 MANUAL·AUTO → ERROR), Sensors·Perception = 자동에만, HMI = 표시만
+ *  (MPC 진단 그룹은 2026-12-06 없앰 — MPC 노드 유무는 상태머신이 직접 본다)
  */
 class DiagnosticsFragment : Fragment() {
 

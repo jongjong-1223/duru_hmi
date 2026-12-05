@@ -16,14 +16,14 @@ v0.2 → v0.3 바뀐 것: 후진 정지 시퀀스 추가 / 속도 단 확정(후
         ▼
  duru_hmi/app_bridge ──(srv)── /duru_mission/set_mode ──▶ mission_state_machine (YASMIN)
    │ /drive_cmd_manual                                      │ /robot_status (INIT|MANUAL|AUTO|ERROR)
-   │ /app/link_alive ─────────────────────────────────────▶ │ /drive_mux/mode, /mpc/enable
+   │ /app/link_alive ─────────────────────────────────────▶ │ /drive_mux/mode, AUTO 동안 /mpc/follow goal (액션)
    │                                                        ▲ /duru_mission/error
    ▼                                                        │
  drive_mux ── /drive_cmd_out ──▶ pcb_bridge_real    mission_diagnostics_monitor
  (mpc / manual 중 하나)           ├ 정지 시퀀스 (새)          ▲ /diagnostics_agg
                                  └ PCB                diagnostic_aggregator
                                                             ▲ /diagnostics
-                 각 노드의 diagnostic_updater (pcb_bridge_real, imu_real, jones_estimator, mpc_node, drive_mux, app_bridge, system_monitor)
+                 각 노드의 diagnostic_updater (pcb_bridge_real, uwb_pcb_real, imu_real, jones_estimator, drive_mux, app_bridge, system_monitor)
 ```
 
 | 패키지 / 노드 | 새로? | 역할 | 레퍼런스 |
@@ -51,8 +51,8 @@ v0.2 → v0.3 바뀐 것: 후진 정지 시퀀스 추가 / 속도 단 확정(후
 | 상태 | 뜻 | 지령 |
 |---|---|---|
 | `INIT` 준비 | 부팅 직후. 준비 조건(2.3)이 모두 OK 가 될 때까지 | mux MANUAL, 수동 입력 무시 → 속도 0 |
-| `MANUAL` 수동 | 앱 조이스틱으로 조작 | mux MANUAL, `/mpc/enable false` |
-| `AUTO` 자동 | 추정기 + MPC 추종 | mux AUTO, `/mpc/enable true` |
+| `MANUAL` 수동 | 앱 조이스틱으로 조작 | mux MANUAL, 추종 goal 없음 (MPC 멈춤) |
+| `AUTO` 자동 | 추정기 + MPC 추종 | mux AUTO, 추종 goal (`/mpc/follow`, 들어갈 때 보내고 나갈 때 cancel) |
 | `ERROR` 에러 | 진단이 에러로 판단 | mux MANUAL, 수동 입력 무시 → 속도 0 → 하위 제어기가 정지 시퀀스 |
 
 정지는 모두 **속도 0 지령** 하나로 한다. 정지 시퀀스는 하위 제어기의 일이다(4절). 그래서 상태머신은 지령을 0 으로 두기만 하면 된다.
@@ -72,7 +72,7 @@ v0.2 → v0.3 바뀐 것: 후진 정지 시퀀스 추가 / 속도 단 확정(후
 | 현재 → 목표 | 조건 | 거부 사유 예 |
 |---|---|---|
 | INIT → MANUAL | **자동**. 준비 조건(2.3) 모두 OK 가 1 s 유지 | — |
-| MANUAL → AUTO | 앱 요청 + 자동 조건: `home_ok`, 추정 `STATUS_OK`, PCB 비상정지 아님, 모든 그룹(HMI 빼고) ERROR 아님 | "호밍 안 됨", "추정 OK 아님", "Sensors/UWB 끊김" |
+| MANUAL → AUTO | 앱 요청 + 자동 조건: `home_ok`, PCB 비상정지 아님, 모든 그룹(HMI 빼고) ERROR 아님 | "호밍 안 됨", "Sensors/UWB 끊김" |
 | AUTO → MANUAL | 앱 요청 (언제나), 또는 **앱 연결 끊김 (자동, 속도 0)** | — |
 | MANUAL/AUTO → ERROR | 그 상태의 에러 그룹(3.3)이 ERROR | — |
 | ERROR → MANUAL | 앱 요청 + **수동 운전 그룹(Drive, System)에 ERROR 없음** | "원인 남음: Drive/PCB 링크 끊김" |
@@ -117,10 +117,11 @@ Sensors, Perception, MPC 는 준비 조건이 아니다. 화면에 표시하고,
 | | | 정지 시퀀스 | `stop_timeout` 안에 끝나지 않음 (레버 도착 안 함) | — |
 | | | 지령 수신 | `/drive_cmd_out` < 15 Hz | `cmd_timeout` 넘게 없음 (AUTO/MANUAL 일 때) |
 | | `drive_mux` | 선택기 | 선택된 소스 지령 끊김 | 노드 멈춤 (진단 STALE) |
-| **Sensors** | `pcb_bridge_real` | UWB (PCB 경유) | < 15 Hz, 4쌍 유효율 < 80 % | 1 s 동안 없음, 유효율 < 30 % |
+| **Sensors** | `uwb_pcb_real` | UWB 수신·UWB 보드·UWB 거리쌍 (2026-12-05) | 느림·빠짐·지연, 보드·쌍 약함, 한 쌍 없음 | 1 s 동안 없음, 보드 죽음, 대각선 2쌍 없음 |
+| | | UWB 측위 (2026-12-06) | — | 1 s 넘게 측위 못 함 (0.5 Hz 저역필터 거리 4개 중 하나라도 5 m 이상·거리 없음·풀이 실패) |
 | | `imu_real` | IMU | < 15 Hz, 체크섬 에러 | 1 s 동안 없음, 포트 끊김 |
-| **Perception** | `jones_estimator` | 추정 | `INITIALIZING`, `UWB_LOST` | `DIVERGED`, `IMU_LOST`, OK 아닌 상태가 10 s |
-| **MPC** | `mpc_node` | MPC | 계산 > 60 ms | 계산 > 100 ms 연속, `/leader/state` 끊김 (AUTO 일 때) |
+| **Perception** | `jones_estimator` | 추정 | (없음 — 대기·초기화도 OK, 2026-12-05) | 발산 (`DIVERGED`: NaN·차간 > 10 m·dx < 0) |
+| ~~MPC~~ | `mpc_node` | — | — | 2026-12-06 없앰. 노드 없음 → 상태머신이 `/mpc/follow` 서버로 (AUTO 거부·ERROR), 지령 끊김(계산 막힘 포함) → drive_mux 0.3 s 속도 0, 계산 시간은 `/mpc/status` |
 | **System** | `system_monitor` | Pi | 온도 > 75 °C, 저전압 이력 | 지금 저전압, 온도 > 85 °C |
 | **HMI** | `app_bridge` | 앱 연결 | 연결 없음 | (에러로 보지 않음) |
 
@@ -137,7 +138,7 @@ Sensors, Perception, MPC 는 준비 조건이 아니다. 화면에 표시하고,
 | System | 수동 운전 | 준비 조건 | **에러** | **에러** |
 | Sensors | 자동 전용 | 표시만 | 표시만 | **에러** |
 | Perception | 자동 전용 | 표시만 | 표시만 | **에러** |
-| MPC | 자동 전용 | 표시만 | 표시만 | **에러** |
+| (MPC 서버) | 자동 전용 | — | AUTO 진입 조건 | 없어지면 **에러** (진단 아님, `/mpc/follow`) |
 | HMI | — | 표시만 | 표시만 (입력 끊김 → 속도 0) | 연결 끊김 → MANUAL (2.2) |
 
 `error_reason` 에는 "그룹/항목: 내용" 을 넣는다 (예: `Perception/추정: DIVERGED`). ERROR → MANUAL 은 Drive·System 에 ERROR 가 없는지로 판정한다.
@@ -183,6 +184,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 - 값은 크기 하나씩만 둔다: `theta_stop` 2.5°, `theta_park` 2.0°. 방향(부호)은 시퀀스가 정한다.
 - 파라미터는 `mpc_node.yaml` 에서 `pcb_bridge_real.yaml` 로 옮긴다: `theta_stop`(−2.5 → 크기 2.5), `theta_park`, `stop_hold`, `arrive_tol`, `stop_timeout`. 쓰지 않던 `theta_stop_limit`, `still_speed`, `step_deg`, `follower_speed_topic` 은 옮기지 않는다.
 - `mpc_node` 쪽 변경: 감독의 STOP_REVERSE / PARK / WAIT 의 레버 출력을 "속도 0" 으로 바꾼다. 출발·가까움·추정 끊김 판정은 그대로 둔다.
+  (2026-12-06 감독 상태기계 `stop.py` 를 없앴다: AUTO = Follow 액션 goal, goal 안 판단은 `follow_rules.py` — 출발 조건 없음, 가까움·앞차 정보 끊김·PCB 는 AUTO 안에서 속도 0 후 재개)
 - MPC 의 섀도 모델은 레버 실제 각도를 `/pcb/telemetry` 에서 받는다(이미 구독 중). 그래서 하위가 레버를 움직여도 모델이 어긋나지 않는다.
 - 진행 상태는 `/pcb/stop_sequence` (String) 와 진단 항목으로 낸다. 앱과 그래프에 표시한다.
 
@@ -194,7 +196,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 
 | 탭 | 장오토 | 두루 |
 |---|---|---|
-| 조작 (`ControlFragment`) | 모드 버튼, 조이스틱, 속도 바, 지도, 목표 위치 | 모드 버튼(수동/자동), **조이스틱·속도 바 유지**, **상대 위치 지도**, 호밍·추정 다시 시작. 목표 위치는 뺀다 |
+| 조작 (`ControlFragment`) | 모드 버튼, 조이스틱, 속도 바, 지도, 목표 위치 | 모드 버튼(수동/자동), **조이스틱·속도 바 유지**, **상대 위치 지도**, 호밍 (추정 다시 시작은 2026-12-05 없앰). 목표 위치는 뺀다 |
 | 그래프 (`GraphFragment`) | 속도 그래프 1개 | 그래프 여러 개 (5.3) |
 | 진단 (새 탭) | — | 그룹별 OK/WARN/ERROR, 항목, 사유, 최근 사건 |
 | 파라미터 (`GPathFragment` 자리) | ㄹ자 경로 생성·선택 | 제어 파라미터 (5.4) |
@@ -219,43 +221,41 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 - 후진 중 선회는 없다. 아래(BACK)는 직진 후진만 한다.
 - 앱은 `key_bits` 나 `speed_bits` 가 바뀌면 즉시 보내고, 원점이 아닌 동안은 0.1 s 마다 다시 보낸다. 브리지는 0.35 s 동안 입력이 없으면 원점으로 본다.
 
-### 5.2 상대 위치 지도 (`MapView` 재사용)
-- **뒷차 중심 프레임**: 뒷차 회전중심이 원점이고, x 가 앞, y 가 왼쪽이며 화면 위쪽이 x 방향이다.
-- **그리는 것**:
-  - 뒷차 차체(2.3 × 1.2 m)와 앵커 R1, R2
-  - 앞차 차체를 (dx, dy, Δψ) 에 그리고 태그 I1, I2
-  - UWB 거리 4개를 앵커와 태그를 잇는 선으로, 유효하지 않으면 회색
-  - 간격 값, 목표 간격 원(`d_follow`), 정지 기준선
-  - 최근 10 s 동안 앞차 위치의 자취
-- **데이터**: `telemetry` 10 Hz. 장착 위치는 `param_snapshot` 의 형상 값으로 그린다.
-- 추정이 OK 가 아니면 앞차를 흐리게 그리고 상태를 글자로 표시한다.
+### 5.2 상대 위치 지도
+
+- 표시 좌표계는 팔로워의 `base_link`다. 팔로워는 원점에 고정하고 화면 위는 +X, 왼쪽은 +Y다.
+- 차폭과 전장으로 차체를 사각형으로 그린다. 앞차의 UWB 측위 자세와 EKF 추정 자세는 각각 다른 선으로 겹친다. EKF는 `OK`일 때 표시한다.
+- `/mpc/leader_path`, `/mpc/reference`, `/mpc/predicted_path`는 제어 주기와 좌표계가 같은 경로를 함께 표시한다. 예측이 없는 정지 대기 주기에는 예측선을 지운다.
+- 확대 창은 조작 화면과 같은 텔레메트리와 차량 형상을 사용한다.
 
 ### 5.3 그래프 탭
-로봇이 10 Hz 텔레메트리를 보내고, 앱이 최근 60 s 를 보관해 그린다. 장오토 `VelocityGraphView` 를 일반화해서 쓴다.
 
-| 그래프 | 값 |
+텔레메트리 최근 60초에서 다음 다섯 그래프를 그린다. 신호별 ROS 타임스탬프를 사용하고 무효인 구간은 끊어 그린다.
+
+| 그래프 | 겹치는 신호 |
 |---|---|
-| 간격 | 추정 간격, 목표 `d_follow` |
-| 상대 자세 | dx, dy, Δψ |
-| 앞차 | v_leader, ω_leader |
-| 레버 | 지령 각 / 실제 각, 선회 (S/L/R 띠), 정지 시퀀스 단계 |
-| UWB | 거리 4개, 유효율 |
-| 센서 주기 | UWB, IMU, PCB, 추정, MPC [Hz] |
-| MPC | 계산 시간, 감독 상태 |
+| 상대 위치 X [m] | UWB 측위 X, EKF 추정 X |
+| 상대 위치 Y [m] | UWB 측위 Y, EKF 추정 Y |
+| 상대 헤딩 ψ [°] | UWB 측위 ψ, EKF 추정 ψ |
+| 요레이트 [°/s] | 팔로워 IMU 차체축 측정값, 리더 EKF 추정값 |
+| 선속도 [m/s] | 팔로워 레버 기반 HST 모델 속도, 리더 EKF 추정값 |
 
 ### 5.4 파라미터 탭
 
-| 묶음 | 항목 | 적용 대상 | 실행 중 적용 |
-|---|---|---|---|
-| MPC 비용 | `mpc_q_lon`, `mpc_q_lat`, `mpc_q_psi`, `mpc_r_du`, `mpc_w_sw` | `mpc_node` | 됨 |
-| 추종 | `d_follow`, `close_gap`, `leader_grace`, `lever_max` | `mpc_node` | 됨 |
-| UWB 배치 | 앞차 태그 좌우 간격 (I1–I2), 뒷차 앵커 좌우 간격 (R1–R2) | 추정기 | 추정기 다시 시작 |
-| UWB 높이 차 | 앞차 태그 높이 − 뒷차 앵커 높이 | 추정기 | 추정기 다시 시작. 추정기가 거리를 `sqrt(r² − Δz²)` 로 고쳐 쓴다 (6단계에서 넣음) |
-| 추정기 | `uwb_sigma`, `max_rms`, `gyro_sign` | `jones_estimator` | 다시 시작 |
+장오토 경로생성 입력과 같이 왼쪽에 항목·단위, 오른쪽에 숫자 입력칸을 둔다. 기본값을 입력칸에 채우고 로봇 스냅샷이 도착하면 적용값으로 갱신한다.
 
-- **변경할 수 있는 때**: INIT 과 MANUAL 에서만. 항목마다 최소·최대가 있고 범위를 넘으면 거부한다.
-- **저장**: 적용된 값은 `~/.duru/param_overrides.yaml` 에 저장하고, launch 가 기본 yaml 다음에 읽는다. 재부팅해도 유지된다. [기본값 복원] 버튼으로 지운다.
-- **적용 방식**: 브리지가 ROS 파라미터 서비스로 노드에 넣는다. 그러려면 `mpc_node` 와 `jones_estimator` 에 `add_on_set_parameters_callback` 을 넣어야 한다. "다시 시작" 항목은 추정기를 다시 초기화한다.
+| 묶음 | 입력 |
+|---|---|
+| 차량과 추종 | 앞차 차폭과 전장, 앞차 태그 − 뒷차 앵커 높이, 목표 범퍼 간격 |
+| 측정 잡음 `R` | X·Y·ψ 대각 공분산 3행 |
+| 프로세스 잡음 `Q` | 팔로워 속도·요레이트, 리더 가감속·곡률 변화 4행. 표시 기준은 20 Hz |
+| MPC 비용 | 종방향·횡방향·헤딩 오차, 레버 변화, 모드 전환, 유지 후 모드 전환 비용 6행 |
+
+`d_follow = bumper_gap + (앞차 전장 + 뒷차 전장) / 2`. 기본 전장 2.3 m씩과 중심 간격 3.8 m에서 범퍼 목표는 1.5 m다. 앞차 전장만 수정해도 기존 범퍼 목표를 기준으로 `d_follow`를 다시 계산한다. 안테나 좌우·전후 장착 위치는 별도 설정이다.
+
+`Q`의 화면 값은 기준 주기 0.05초에서의 대각 공분산이다. 로봇은 이를 표준편차 설정으로 변환하고 EKF는 매번 실제 계산 간격으로 `Q`를 계산한다.
+
+편집·적용·복원은 신선한 `INIT`·`MANUAL`에서 가능하다. 브리지는 상태머신에 적용 잠금을 요청하고, 그동안 상태머신은 AUTO 진입을 거부한다. 노드별 적용과 읽기 확인 후 값을 저장하며, 실패하면 앞서 변경한 노드의 이전 값을 복원한다. 앱은 ACK와 해당 리비전의 스냅샷을 확인한 뒤 적용 완료를 표시한다.
 
 ---
 
@@ -264,7 +264,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 ### 6.1 연결
 - 주소: `ws://<host>:8887`, 텍스트 프레임에 JSON 1개씩. mDNS `_robot._tcp` 광고와 3 s 재연결은 장오토와 같다.
 - **[추가] IP 직접 입력**: 핫스팟이 멀티캐스트를 막을 때 쓴다. 마지막으로 성공한 주소를 기억한다.
-- 연결 직후 로봇이 `hello` 와 `param_snapshot` 을 보낸다. `protocol` 버전이 다르면 앱이 경고하고 조작을 막는다.
+- 연결 직후 `hello`, 현재 `status`, 최신 `param_snapshot`을 받는다. 앱은 현재 연결에서 신선한 ROS 상태가 확인된 뒤 조작을 허용한다.
 
 ### 6.2 메시지 모양
 **[변경]** 모든 메시지에 `type` 을 둔다. 장오토는 `command` / `type` / 키 없음이 섞여 있다. `key_bits`, `speed_bits` 의 값은 장오토와 같게 둔다.
@@ -289,7 +289,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 | `heartbeat` | S, 2 Hz | `t` | 1.5 s 동안 없으면 연결 끊김 → `/app/link_alive false` (장오토 값) |
 | `drive` | S, 바뀔 때 + 원점 아닌 동안 10 Hz | `key_bits`, `speed_bits` | MANUAL 이 아니면 무시. 0.35 s 동안 없으면 원점 |
 | `set_mode` | C | `target: "MANUAL"/"AUTO"` | 2.2 표의 규칙 |
-| `action` | C | `name: "home"/"estimator_reset"` | MANUAL 에서만 |
+| `action` | C | `name: "home"` | MANUAL 에서만 |
 | `estop` | C | — | 모든 상태. 로봇은 실행한 뒤에 ack. 앱은 ack 이 올 때까지 0.2 s 마다 재전송 |
 | `estop_release` | C | — | 2초 길게 눌러야 보낸다. 풀려도 ERROR 는 유지된다 (수동 전환을 따로 해야 한다) |
 | `param_set` | C | `values: {name: value}` | 한 번에 적용. 하나라도 실패하면 전부 되돌린다 |
@@ -301,11 +301,11 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 | type | 등급 | 필드 |
 |---|---|---|
 | `hello` | 연결 때 1번 | `protocol`, `robot`, `state` |
-| `ack` | C 응답 | `msg_id`, `accepted`, `reason`, (`param_set` 이면 `applied`, `need_restart`) |
-| `status` | S, 2 Hz + 바뀔 때 즉시 | `state`, `in_error`, `error_reason`, `estop`, `home_ok`, `pcb_link`, `mux`, `mpc_state`, `stop_seq`, `diag: {그룹: 레벨}` |
-| `telemetry` | S, 10 Hz | 상대 자세(dx, dy, Δψ, 간격, v·ω_leader, 추정 상태), UWB 4개·유효, 레버 지령·실제, 선회, 센서 Hz, MPC 계산 시간 |
+| `ack` | C 응답 | `msg_id`, `accepted`, `reason`, (`param_set` 이면 `applied`, `need_restart`, `param_revision`) |
+| `status` | S, 2 Hz + 바뀔 때 즉시 | `state_valid`, `state_stamp_ns`, `state`, `in_error`, `error_reason`, `estop`, `home_ok`, `pcb_link`, `mux`, `mpc_state`, `stop_seq`, `diag: {그룹: 레벨}` |
+| `telemetry` | S, 10 Hz | ROS `clock_ns`, `uwb`(측위·거리·유효), `leader`(EKF), `follower`(모델 속도·IMU 요레이트), `paths`(프레임·제어 주기 타임스탬프·경로별 [x,y] 점), 레버·센서 주기·MPC 계산 시간. 개별 신호는 `stamp_ns` 포함 |
 | `diagnostics` | S, 1 Hz | 그룹·항목별 레벨과 메시지 |
-| `param_snapshot` | R | `values`, `limits`, `defaults`, `live`, 형상(지도용) |
+| `param_snapshot` | R | `revision`, `values`, `limits`, `defaults`, `live`, 형상(지도용) |
 | `error_event` | R | `reason`, `group`, `t` (ERROR 진입, AUTO 중 연결 끊김) |
 
 ### 6.5 순서 예
@@ -375,8 +375,8 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 - **파라미터 (6단계, `feature/runtime-params`)**:
   - 항목·범위·표시 이름은 로봇 `duru_hmi/params.py` 한 곳. 앱은 `param_snapshot` 의 `meta`·`limits`·`defaults`·`editable_states` 로 칸을 만든다 (앱에 목록 없음).
   - UWB 간격은 지금 두 점의 가운데를 두고 ±간격/2 로 놓는다. 높이 차는 태그 z = 앵커 평균 z + 높이 차.
-  - 브리지가 `mpc_node` → `jones_estimator` 순으로 넣고, 뒤가 실패하면 앞을 되돌린다. 적용 성공한 것만 저장.
-  - `mpc_node` 는 `/mpc/enable` 중 거부 (2중 보호, 상태 검사는 브리지). 바꾸면 MPC 를 새로 만들고 기준을 리셋.
-  - 추정기 항목은 모두 다시 시작 (`live=false`) — 설계의 "추정기 다시 시작"과 같다. `uwb_sigma` 도 필터 공분산에 들어가므로 같이 묶었다.
+  - 브리지가 `mpc_node` → `uwb_pcb_real` → `jones_estimator` 순으로 넣고, 뒤가 실패하면 앞을 되돌린다. 적용 성공한 것만 저장.
+  - `mpc_node` 는 추종 goal 중(AUTO) 거부 (2중 보호, 상태 검사는 브리지). 바꾸면 MPC 를 새로 만들고 기준을 리셋.
+  - UWB 배치·높이 차·추정기 항목은 모두 다시 시작 (`live=false`) — UWB 배치·높이 차는 측위(`uwb_pcb_real`), 잡음은 추정기. UWB 측정 잡음(`r_dx`·`r_dy`·`r_dpsi_deg`, 2026-12-05 전에는 `uwb_sigma`) 도 필터 공분산에 들어가므로 같이 묶었다.
   - 기본값 복원은 전체만 (앱 버튼 하나). 프로토콜은 이름 목록도 받는다.
 - 앱은 이 Pi 에서 빌드하지 못한다 (aapt2 가 x86_64 전용). Android Studio 에서 빌드·확인할 것.

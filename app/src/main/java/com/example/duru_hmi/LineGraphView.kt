@@ -16,11 +16,13 @@ class LineGraphView @JvmOverloads constructor(
 ) : View(context, attrs, defStyle) {
 
     /** points = (시각 ms, 값). 값이 NaN 이면 선을 끊는다. */
-    data class Series(val name: String, val color: Int, val points: List<Pair<Long, Float>>)
+    data class Series(val name: String, val color: Int, val points: List<Pair<Long, Float>>,
+                      val wrapDegrees: Boolean = false)
 
     private var title = ""
     private var series: List<Series> = emptyList()
     private var timeRangeMs = 30_000L
+    private var nowMs = 0L
 
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -49,10 +51,11 @@ class LineGraphView @JvmOverloads constructor(
         textSize = 26f
     }
 
-    fun setData(title: String, series: List<Series>, rangeMs: Long) {
+    fun setData(title: String, series: List<Series>, rangeMs: Long, nowMs: Long) {
         this.title = title
         this.series = series
         this.timeRangeMs = rangeMs
+        this.nowMs = nowMs
         invalidate()
     }
 
@@ -75,8 +78,7 @@ class LineGraphView @JvmOverloads constructor(
             lx += legendPaint.measureText("■ ${s.name}") + 24f
         }
 
-        val now = System.currentTimeMillis()
-        val visible = series.map { s -> s.points.filter { now - it.first <= timeRangeMs && !it.second.isNaN() } }
+        val visible = series.map { s -> s.points.filter { nowMs - it.first in 0..timeRangeMs && it.second.isFinite() } }
         val all = visible.flatten().map { it.second }
         if (all.isEmpty()) {
             canvas.drawText("데이터 없음", padLeft, padTop + graphH / 2f, tickPaint)
@@ -114,15 +116,21 @@ class LineGraphView @JvmOverloads constructor(
             val path = Path()
             var started = false
             var lastT = Long.MIN_VALUE
+            var lastV = 0f
             for ((t, v) in s.points) {
-                if (now - t > timeRangeMs) continue
+                if (nowMs - t !in 0..timeRangeMs) continue
                 if (v.isNaN()) { started = false; continue }
-                val x = padLeft + graphW - (now - t).toFloat() / timeRangeMs * graphW
+                val x = padLeft + graphW - (nowMs - t).toFloat() / timeRangeMs * graphW
                 val y = yOf(v)
                 // 1 s 넘게 비면 끊는다 (연결 끊김)
-                if (!started || t - lastT > 1000L) path.moveTo(x, y) else path.lineTo(x, y)
+                if (!started || t - lastT > 1000L || (s.wrapDegrees && abs(v - lastV) > 180f)) {
+                    path.moveTo(x, y)
+                } else {
+                    path.lineTo(x, y)
+                }
                 started = true
                 lastT = t
+                lastV = v
             }
             if (visible[k].isNotEmpty()) canvas.drawPath(path, linePaint)
         }

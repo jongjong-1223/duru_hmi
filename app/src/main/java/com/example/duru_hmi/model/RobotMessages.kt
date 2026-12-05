@@ -40,7 +40,7 @@ data class SetModeRequest(
     @SerializedName("target") val target: String
 ) : CommandRequest
 
-/** name: "home" | "estimator_reset" */
+/** name: "home" */
 data class ActionRequest(
     @SerializedName("type") override val type: String = "action",
     @SerializedName("msg_id") override val msgId: String,
@@ -90,12 +90,15 @@ data class Ack(
     @SerializedName("reason") val reason: String = "",
     @SerializedName("state") val state: String? = null,
     @SerializedName("applied") val applied: List<String> = emptyList(),          // param_set/reset
-    @SerializedName("need_restart") val needRestart: List<String> = emptyList()  // 추정기 다시 시작한 것
+    @SerializedName("need_restart") val needRestart: List<String> = emptyList(),
+    @SerializedName("param_revision") val paramRevision: Long = 0L
 )
 
 /** 2 Hz + 바뀔 때. diag = 그룹 → 레벨 (0 OK, 1 WARN, 2 ERROR, 3 STALE). */
 data class DuruStatus(
     @SerializedName("state") val state: String = "",
+    @SerializedName("state_valid") val stateValid: Boolean = false,
+    @SerializedName("state_stamp_ns") val stateStampNs: Long = 0L,
     @SerializedName("in_error") val inError: Boolean = false,
     @SerializedName("error_reason") val errorReason: String = "",
     @SerializedName("estop") val estop: Boolean? = null,
@@ -116,13 +119,33 @@ data class LeaderTlm(
     @SerializedName("dpsi") val dpsi: Double = 0.0,
     @SerializedName("gap") val gap: Double = 0.0,
     @SerializedName("v") val v: Double = 0.0,
-    @SerializedName("omega") val omega: Double = 0.0
+    @SerializedName("omega") val omega: Double = 0.0,
+    @SerializedName("stamp_ns") val stampNs: Long = 0L
 )
 
 /** 순서 I1-R1, I1-R2, I2-R1, I2-R2 [m]. */
 data class UwbTlm(
     @SerializedName("r") val r: List<Double> = emptyList(),
-    @SerializedName("valid") val valid: List<Boolean> = emptyList()
+    @SerializedName("valid") val valid: List<Boolean> = emptyList(),
+    @SerializedName("status") val status: Int? = null,
+    @SerializedName("dx") val dx: Double? = null,
+    @SerializedName("dy") val dy: Double? = null,
+    @SerializedName("dpsi") val dpsi: Double? = null,
+    @SerializedName("stamp_ns") val stampNs: Long = 0L
+)
+
+data class FollowerMotion(
+    @SerializedName("stamp_ns") val stampNs: Long = 0L,
+    @SerializedName("v") val v: Double? = null,
+    @SerializedName("omega") val omega: Double? = null
+)
+
+data class MpcPaths(
+    @SerializedName("stamp_ns") val stampNs: Long = 0L,
+    @SerializedName("frame_id") val frameId: String = "",
+    @SerializedName("leader_path") val leaderPath: List<List<Double>>? = null,
+    @SerializedName("reference") val reference: List<List<Double>>? = null,
+    @SerializedName("predicted_path") val predictedPath: List<List<Double>>? = null
 )
 
 /** 레버 [deg, + = 전진]. turn = "S" | "L" | "R". */
@@ -136,8 +159,11 @@ data class LeverTlm(
 /** 10 Hz. hz 키: uwb, imu, pcb, leader, mpc. */
 data class Telemetry(
     @SerializedName("t") val t: Double = 0.0,
+    @SerializedName("clock_ns") val clockNs: Long = 0L,
     @SerializedName("leader") val leader: LeaderTlm? = null,
     @SerializedName("uwb") val uwb: UwbTlm? = null,
+    @SerializedName("follower") val follower: FollowerMotion? = null,
+    @SerializedName("paths") val paths: MpcPaths? = null,
     @SerializedName("lever") val lever: LeverTlm? = null,
     @SerializedName("hz") val hz: Map<String, Double> = emptyMap(),
     @SerializedName("mpc_ms") val mpcMs: Double? = null
@@ -155,6 +181,7 @@ data class Diagnostics(
 
 data class CarrierGeo(
     @SerializedName("length_m") val lengthM: Double = 2.3,
+    @SerializedName("width_m") val widthM: Double = 1.2,
     @SerializedName("tag_i1_xyz") val tagI1: List<Double> = listOf(-1.15, 0.55, 0.0),
     @SerializedName("tag_i2_xyz") val tagI2: List<Double> = listOf(-1.15, -0.55, 0.0)
 )
@@ -184,6 +211,7 @@ data class ParamMeta(
 /** R 등급. 값·기본값·범위·live(false = 바꾸면 추정기 다시 시작)·표시 정보·바꿀 수 있는 상태. */
 data class ParamSnapshot(
     @SerializedName("msg_id") val msgId: String? = null,
+    @SerializedName("revision") val revision: Long = 0L,
     @SerializedName("values") val values: Map<String, Double> = emptyMap(),
     @SerializedName("limits") val limits: Map<String, List<Double>> = emptyMap(),
     @SerializedName("defaults") val defaults: Map<String, Double> = emptyMap(),

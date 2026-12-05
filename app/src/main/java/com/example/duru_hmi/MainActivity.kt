@@ -38,14 +38,14 @@ class MainActivity : AppCompatActivity() {
 
     private val updateListener: (String) -> Unit = { type ->
         when (type) {
-            "status", "connection", "hello" -> updateTopBar()
-            "telemetry" -> mapFullInDialog?.let { m ->
-                val t = CommandState.lastTelemetry
-                m.setData(t?.leader, t?.uwb, CommandState.getLeaderTrail())
+            "status", "connection", "hello" -> {
+                updateTopBar()
+                refreshFullMap()
             }
+            "telemetry", "param_snapshot" -> refreshFullMap()
             "error_event" -> CommandState.getEvents().firstOrNull()?.let { showEventDialog(it.event) }
         }
-        if (type == "hello" && !CommandState.protocolOk) {
+        if (type == "hello" && CommandState.robotProtocol.isNotEmpty() && !CommandState.protocolOk) {
             showSimpleDialog("프로토콜 다름", "앱(${Config.PROTOCOL})과 로봇(${CommandState.robotProtocol})의 프로토콜이 다릅니다.\n조작을 막습니다. 앱을 업데이트하세요.")
         }
     }
@@ -218,9 +218,13 @@ class MainActivity : AppCompatActivity() {
                 tvState.text = "연결 안 됨 (${Config.HOST})"
                 tvState.setTextColor(Color.parseColor("#6C757D"))
             }
-            !CommandState.protocolOk -> {
+            CommandState.robotProtocol.isNotEmpty() && !CommandState.protocolOk -> {
                 tvState.text = "프로토콜 다름 — 조작 막음"
                 tvState.setTextColor(Color.parseColor("#D32F2F"))
+            }
+            !CommandState.statusReady -> {
+                tvState.text = "로봇 상태 동기화 중"
+                tvState.setTextColor(Color.parseColor("#6C757D"))
             }
             else -> {
                 val extra = mutableListOf<String>()
@@ -236,7 +240,15 @@ class MainActivity : AppCompatActivity() {
                 }))
             }
         }
-        tvError?.text = if (CommandState.connected && s.inError) s.errorReason else ""
+        tvError?.text = if (CommandState.statusReady && s.inError) s.errorReason else ""
+    }
+
+    private fun refreshFullMap() {
+        val map = mapFullInDialog ?: return
+        val snapshot = CommandState.paramSnapshot
+        map.setGeometry(snapshot?.geometry)
+        map.setTargetGap(snapshot?.values?.get("bumper_gap"))
+        map.setTelemetry(CommandState.mapTelemetry())
     }
 
     fun showFullMapDialog() {
@@ -244,12 +256,7 @@ class MainActivity : AppCompatActivity() {
         val m = view.findViewById<RelativeMapView>(R.id.mapViewFull)
         mapFullInDialog = m
         m.viewRangeM = 14f
-        CommandState.paramSnapshot?.let { p ->
-            m.setGeometry(p.geometry)
-            m.setTargets(p.values["d_follow"], p.values["close_gap"])
-        }
-        val t = CommandState.lastTelemetry
-        m.setData(t?.leader, t?.uwb, CommandState.getLeaderTrail())
+        refreshFullMap()
         AlertDialog.Builder(this).setView(view).setOnDismissListener { mapFullInDialog = null }.show()
     }
 

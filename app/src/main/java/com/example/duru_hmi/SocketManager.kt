@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.example.duru_hmi.model.*
 import com.google.gson.Gson
@@ -46,8 +47,25 @@ object SocketManager {
     private var webSocket: WebSocket? = null
     private var isStarted = false
     private var isConnecting = false
+    private var socketGeneration = 0L
 
     private val reconnectRunnable = Runnable { connect() }
+    private val statusWatchdog = Runnable {
+        if (!CommandState.statusReady) {
+            CommandState.keyBits = 0
+            notifyUpdate("status")
+        }
+    }
+    private val telemetryWatchdog = Runnable { notifyUpdate("telemetry") }
+    private var pendingModeRequest: ModeRequest? = null
+    private val modeTimeout = Runnable { finishMode(null) }
+
+    private data class ModeRequest(
+        val target: String,
+        val startStamp: Long,
+        val onResult: (Ack?) -> Unit,
+        var ack: Ack? = null
+    )
 
     // Retry Mechanism (장오토와 같음 + 결과 콜백)
     private val pendingRequests = mutableMapOf<String, PendingRequest>()
@@ -115,78 +133,87 @@ object SocketManager {
     }
 
     private fun disconnectInternal() {
+        socketGeneration++
         webSocket?.let {
             it.close(1000, "User logout/Host change")
             AppLogger.log("Socket: Closing current connection")
         }
         webSocket = null
         isConnecting = false
-        setConnected(false)
+        disconnected()
     }
 
-    private fun setConnected(c: Boolean) {
-        handler.post {
-            if (CommandState.connected != c) {
-                CommandState.connected = c
-                if (!c) {
-                    CommandState.keyBits = 0
-                    CommandState.robotProtocol = ""
-                }
-                notifyUpdate("connection")
-            }
-        }
+    private fun disconnected() {
+        CommandState.connected = false
+        CommandState.clearRobotSession()
+        handler.removeCallbacks(statusWatchdog)
+        handler.removeCallbacks(telemetryWatchdog)
+        finishMode(null)
+        val requests = pendingRequests.values.toList()
+        pendingRequests.clear()
+        requests.forEach { handler.removeCallbacks(it.runnable); it.onResult?.invoke(null) }
+        notifyUpdate("connection")
     }
 
     private fun connect() {
         if (!isStarted || webSocket != null || isConnecting) return
 
         isConnecting = true
+        val generation = ++socketGeneration
         val url = Config.WS_URL
         AppLogger.log("Socket: Connecting to $url")
 
         val request = Request.Builder().url(url).build()
-        client.newWebSocket(request, object : WebSocketListener() {
+        webSocket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
-                isConnecting = false
-                webSocket = ws
-                val localInfo = if (localIp != null) "$localIp:$localPort" else "unknown"
-                AppLogger.log("Socket: Connected (Local: $localInfo -> Remote: ${Config.HOST}:${Config.PORT})")
-                prefs?.edit()?.putString(Config.PREF_HOST, Config.HOST)?.putInt(Config.PREF_PORT, Config.PORT)?.apply()
-                setConnected(true)
+                handler.post {
+                    if (socketGeneration != generation || !isStarted) {
+                        ws.close(1000, null)
+                        return@post
+                    }
+                    isConnecting = false
+                    CommandState.clearRobotSession()
+                    CommandState.connected = true
+                    val localInfo = if (localIp != null) "$localIp:$localPort" else "unknown"
+                    AppLogger.log("Socket: Connected (Local: $localInfo -> Remote: ${Config.HOST}:${Config.PORT})")
+                    prefs?.edit()?.putString(Config.PREF_HOST, Config.HOST)?.putInt(Config.PREF_PORT, Config.PORT)?.apply()
+                    notifyUpdate("connection")
+                }
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
-                handler.post { processRobotMessage(text) }
+                handler.post {
+                    if (socketGeneration == generation && ws === webSocket && CommandState.connected) {
+                        processRobotMessage(text)
+                    }
+                }
             }
 
             override fun onClosing(ws: WebSocket, code: Int, reason: String) {
                 AppLogger.log("Socket: Closing ($reason)")
                 ws.close(1000, null)
-                if (ws === webSocket) {
-                    webSocket = null
-                    setConnected(false)
-                    // 로봇이 닫았으면(브리지 재시작 등) 다시 붙는다
-                    if (isStarted) {
-                        handler.removeCallbacks(reconnectRunnable)
-                        handler.postDelayed(reconnectRunnable, Config.RECONNECT_DELAY_MS)
-                    }
-                }
+                connectionEnded(generation)
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                isConnecting = false
-                if (ws === webSocket) webSocket = null
-                setConnected(false)
-
-                // Only log and retry if this failure belongs to the current expected connection
-                val errorMsg = t.message ?: "Unknown error"
-                if (!errorMsg.contains("Socket closed") && isStarted) {
-                    AppLogger.log("Socket: Connection failed - $errorMsg")
-                    handler.removeCallbacks(reconnectRunnable)
-                    handler.postDelayed(reconnectRunnable, Config.RECONNECT_DELAY_MS)
-                }
+                connectionEnded(generation, t.message)
             }
         })
+    }
+
+    private fun connectionEnded(generation: Long, error: String? = null) {
+        handler.post {
+            if (generation != socketGeneration) return@post
+            socketGeneration++
+            webSocket = null
+            isConnecting = false
+            disconnected()
+            if (error != null) AppLogger.log("Socket: Connection failed - $error")
+            if (isStarted) {
+                handler.removeCallbacks(reconnectRunnable)
+                handler.postDelayed(reconnectRunnable, Config.RECONNECT_DELAY_MS)
+            }
+        }
     }
 
     private fun processRobotMessage(text: String) {
@@ -196,14 +223,25 @@ object SocketManager {
                 "status" -> {
                     val s = gson.fromJson(text, DuruStatus::class.java)
                     val old = CommandState.status
+                    if (s.stateStampNs < old.stateStampNs) return
                     if (old.state != s.state || old.inError != s.inError) {
                         AppLogger.rx("State: ${s.state}" + if (s.inError) " (에러: ${s.errorReason})" else "")
                     }
                     if (old.estop != s.estop && s.estop != null) AppLogger.rx("비상정지: ${s.estop}")
                     CommandState.status = s
-                    if (s.state != "MANUAL") CommandState.keyBits = 0
+                    if (s.stateValid && s.stateStampNs > old.stateStampNs) {
+                        CommandState.statusReceivedAt = SystemClock.elapsedRealtime()
+                        handler.removeCallbacks(statusWatchdog)
+                        handler.postDelayed(statusWatchdog, Config.STATUS_TIMEOUT_MS + 1)
+                    }
+                    if (!CommandState.canDrive()) CommandState.keyBits = 0
+                    confirmMode()
                 }
-                "telemetry" -> CommandState.addTelemetry(gson.fromJson(text, Telemetry::class.java))
+                "telemetry" -> {
+                    CommandState.addTelemetry(gson.fromJson(text, Telemetry::class.java))
+                    handler.removeCallbacks(telemetryWatchdog)
+                    handler.postDelayed(telemetryWatchdog, Config.STATUS_TIMEOUT_MS + 1)
+                }
                 "diagnostics" -> CommandState.lastDiagnostics = gson.fromJson(text, Diagnostics::class.java)
                 "ack" -> {
                     val ack = gson.fromJson(text, Ack::class.java)
@@ -224,8 +262,9 @@ object SocketManager {
                 }
                 "param_snapshot" -> {
                     val p = gson.fromJson(text, ParamSnapshot::class.java)
-                    CommandState.paramSnapshot = p
                     p.msgId?.let { send(AppAck(msgId = it)) }
+                    if (p.revision < (CommandState.paramSnapshot?.revision ?: 0L)) return
+                    CommandState.paramSnapshot = p
                     AppLogger.rx("Param snapshot (${p.values.size} values)")
                 }
                 "error_event" -> {
@@ -269,6 +308,45 @@ object SocketManager {
         send(DriveRequest(keyBits = kb, speedBits = CommandState.speedBits))
     }
 
+    fun requestMode(target: String, onResult: (Ack?) -> Unit) {
+        if (!CommandState.statusReady || pendingModeRequest != null) return
+        val request = ModeRequest(target, CommandState.status.stateStampNs, onResult)
+        pendingModeRequest = request
+        CommandState.pendingMode = target
+        if (CommandState.keyBits != 0) {
+            CommandState.keyBits = 0
+            sendDrive()
+        }
+        notifyUpdate("status")
+        command(SetModeRequest(msgId = generateId(), target = target)) { ack ->
+            if (pendingModeRequest !== request) return@command
+            if (ack == null || !ack.accepted) {
+                finishMode(ack)
+            } else {
+                request.ack = ack
+                handler.postDelayed(modeTimeout, 2500L)
+                confirmMode()
+            }
+        }
+    }
+
+    private fun confirmMode() {
+        val request = pendingModeRequest ?: return
+        val ack = request.ack ?: return
+        val status = CommandState.status
+        if (CommandState.statusReady && status.stateStampNs > request.startStamp &&
+            status.state == request.target) finishMode(ack)
+    }
+
+    private fun finishMode(ack: Ack?) {
+        val request = pendingModeRequest ?: return
+        pendingModeRequest = null
+        CommandState.pendingMode = null
+        handler.removeCallbacks(modeTimeout)
+        request.onResult(ack)
+        notifyUpdate("status")
+    }
+
     /**
      * C 명령을 보내고 ack 를 기다린다 (msg_id 로 1 s × 3 재전송, 비상정지는 0.2 s × 15).
      * 로봇은 같은 msg_id 를 다시 실행하지 않고 같은 ack 를 보낸다.
@@ -283,11 +361,15 @@ object SocketManager {
             else -> req.type
         }
         AppLogger.tx("$desc [ID: ${req.msgId}]")
-        val fast = req is EstopRequest
+        val timeout = when (req) {
+            is EstopRequest -> Config.ESTOP_RETRY_MS
+            is ParamSetRequest, is ParamResetRequest -> 2500L
+            else -> Config.RETRY_TIMEOUT_MS
+        }
         enqueueRetry(
             req.msgId, json, desc,
-            if (fast) Config.ESTOP_RETRY_MS else Config.RETRY_TIMEOUT_MS,
-            if (fast) Config.ESTOP_MAX_RETRIES else Config.MAX_RETRIES,
+            timeout,
+            if (req is EstopRequest) Config.ESTOP_MAX_RETRIES else Config.MAX_RETRIES,
             onResult
         )
     }
@@ -295,7 +377,7 @@ object SocketManager {
     private fun sendRaw(json: String): Boolean {
         Log.d(TAG, ">>> Sending: $json")
         val ws = webSocket
-        if (ws == null) {
+        if (ws == null || !CommandState.connected) {
             Log.e(TAG, "Socket not connected")
             return false
         }
