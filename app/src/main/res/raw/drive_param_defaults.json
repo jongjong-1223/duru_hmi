@@ -8,6 +8,7 @@
     "r_dy": 0.04,
     "r_dpsi_deg": 2.5,
     "sig_follower_speed": 0.05,
+    "sig_rel_y": 0.05,
     "sig_follower_yaw": 0.115,
     "sig_leader_accel": 0.05,
     "sig_leader_curvature": 0.1,
@@ -73,7 +74,14 @@
       "unit": "m/s",
       "group": "프로세스 잡음 Q (1σ)",
       "choices": [],
-      "desc": "추정기에 넣는 뒷차 속도의 표준편차"
+      "desc": "뒷차 속도의 표준편차 (앞뒤 상대 위치 Rx 줄)"
+    },
+    "sig_rel_y": {
+      "label": "상대 좌우 속도",
+      "unit": "m/s",
+      "group": "프로세스 잡음 Q (1σ)",
+      "choices": [],
+      "desc": "모델 밖 좌우 움직임 (앞차 횡슬립 등). 클수록 좌우를 빨리 따라감"
     },
     "sig_follower_yaw": {
       "label": "팔로워 요레이트 오차",
@@ -172,6 +180,10 @@
       0.0,
       1.0
     ],
+    "sig_rel_y": [
+      0.0,
+      1.0
+    ],
     "sig_follower_yaw": [
       0.0,
       10.0
@@ -218,6 +230,7 @@
     "r_dy": false,
     "r_dpsi_deg": false,
     "sig_follower_speed": false,
+    "sig_rel_y": false,
     "sig_follower_yaw": false,
     "sig_leader_accel": false,
     "sig_leader_curvature": false,
