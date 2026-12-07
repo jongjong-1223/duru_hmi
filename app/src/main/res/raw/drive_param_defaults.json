@@ -8,7 +8,7 @@
     "r_dy": 0.04,
     "r_dpsi_deg": 2.5,
     "sig_follower_speed": 0.05,
-    "sig_rel_y": 0.05,
+    "sig_rel_y": 0.1,
     "sig_follower_yaw": 0.115,
     "sig_leader_accel": 0.05,
     "sig_leader_curvature": 0.1,
