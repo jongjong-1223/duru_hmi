@@ -195,7 +195,7 @@ class ControlFragment : Fragment() {
             SocketManager.sendDrive()
         }
         tvJoystick.text = if (canDrive) "${CommandState.keyToDesc(CommandState.keyBits)} · ${CommandState.speedToDesc(CommandState.speedBits)}"
-                          else "MANUAL 에서만"
+                          else ""
 
         val activeColor = Color.parseColor("#005EB8")
         val inactiveColor = Color.parseColor("#F8F9FA")

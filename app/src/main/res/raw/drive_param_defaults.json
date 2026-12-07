@@ -5,11 +5,11 @@
     "uwb_dz": 0.0,
     "bumper_gap": 1.5,
     "r_dx": 0.018,
-    "r_dy": 0.09,
+    "r_dy": 0.04,
     "r_dpsi_deg": 2.5,
     "sig_follower_speed": 0.05,
-    "sig_follower_yaw": 0.114591559,
-    "sig_leader_accel": 0.2,
+    "sig_follower_yaw": 0.115,
+    "sig_leader_accel": 0.05,
     "sig_leader_curvature": 0.1,
     "mpc_q_lon": 5.0,
     "mpc_q_lat": 5.0,
@@ -24,7 +24,7 @@
       "unit": "m",
       "group": "차량과 추종",
       "choices": [],
-      "desc": "지도 그림에만 씀"
+      "desc": "태그 좌우 간격도 같게 (태그는 차 양 끝, ±차폭/2)"
     },
     "carrier_length": {
       "label": "앞차 전장",
@@ -141,8 +141,8 @@
   },
   "limits": {
     "carrier_width": [
-      0.1,
-      10.0
+      0.3,
+      2.5
     ],
     "carrier_length": [
       0.1,

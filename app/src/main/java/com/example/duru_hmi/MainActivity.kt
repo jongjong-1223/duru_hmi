@@ -214,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_full_map, null)
         val m = view.findViewById<RelativeMapView>(R.id.mapViewFull)
         mapFullInDialog = m
-        m.viewRangeM = 14f
+        m.centerFollower = true          // 팔로워 가운데, 조작 탭 지도와 같은 배율
         refreshFullMap()
         AlertDialog.Builder(this).setView(view).setOnDismissListener { mapFullInDialog = null }.show()
     }

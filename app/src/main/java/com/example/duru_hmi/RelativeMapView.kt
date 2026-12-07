@@ -19,6 +19,9 @@ import kotlin.math.sin
  * - 차는 사각형 + 중심점. 팔로워 중심을 지나는 x·y 축은 회색 선
  * - 보이는 범위: 앞은 리더 중심까지 (리더가 없으면 목표 위치의 리더 중심), 뒤는 팔로워 뒤끝까지 → 배율을 크게
  * - 글자는 아래 범례만 (상대 위치 숫자·범퍼 목표는 지도 밖 조작 탭 글줄에)
+ * - centerFollower = true (위 막대의 큰 지도): 팔로워를 가운데에 두고, 조작 탭 지도와 같은 배율 [px/m] 로 그린다
+ *   (조작 탭 지도가 그릴 때마다 sharedScale 에 남김. 아직 없으면 스스로 맞춤)
+ * - 선: 리더 궤적 초록 가는 실선, 레퍼런스 주황·팔로워 예측 자주 굵은 실선 (점선 없음)
  */
 class RelativeMapView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyle: Int = 0
@@ -28,16 +31,16 @@ class RelativeMapView @JvmOverloads constructor(
     private var geometry = Geometry()
     private var telemetry: Telemetry? = null
     private var targetGap = 1.5
-    /** 앞쪽 최소 범위 [m] (0 = 리더 중심까지만). 큰 지도 대화상자는 넓게 본다. */
-    var viewRangeM = 0f
+    /** true = 팔로워를 가운데에, 조작 탭 지도와 같은 배율로 (큰 지도 대화상자). */
+    var centerFollower = false
 
     private val dp = resources.displayMetrics.density
     private val followerPaint = line("#374151", 2f)
     private val uwbPaint = line("#005EB8", 2f, floatArrayOf(5f, 3f))
     private val estimatePaint = line("#D32F2F", 2f)
     private val leaderPathPaint = line("#00786F", 2f)
-    private val referencePaint = line("#7C3AED", 2f, floatArrayOf(5f, 3f))
-    private val predictionPaint = line("#C2185B", 2.5f)
+    private val referencePaint = line("#F57C00", 3.5f)      // 주황 굵게 — 초록 리더 궤적과 구별
+    private val predictionPaint = line("#C2185B", 3.5f)     // 레퍼런스와 같은 두께
     private val gridPaint = line("#EEF1F4", 0.75f)
     private val axisPaint = line("#9AA0A6", 1.25f)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -119,8 +122,7 @@ class RelativeMapView @JvmOverloads constructor(
         val followerHalf = geometry.follower.lengthM / 2
         val targetCenter = followerHalf + targetGap + geometry.carrier.lengthM / 2
         val leaders = listOfNotNull(estimate, measurement)
-        var forward = maxOf(viewRangeM.toDouble(),
-            if (leaders.isEmpty()) targetCenter else leaders.maxOf { it.x }) + 0.25
+        var forward = (if (leaders.isEmpty()) targetCenter else leaders.maxOf { it.x }) + 0.25
         var lateral = maxOf(geometry.follower.widthM, geometry.carrier.widthM) / 2 + 0.3
         val rear = followerHalf + 0.2
         for (pose in leaders) lateral = maxOf(lateral, abs(pose.y) + 0.3)
@@ -135,10 +137,12 @@ class RelativeMapView @JvmOverloads constructor(
         forward = maxOf(forward, 1.0)
 
         val mapH = h - legendH
-        val scale = minOf(mapH / (forward + rear), (w / 2 - 4 * dp) / lateral).toFloat()
+        val fit = minOf(mapH / (forward + rear), (w / 2 - 4 * dp) / lateral).toFloat()
+        val scale = if (centerFollower) sharedScale.takeIf { it > 0f } ?: fit / 2 else fit
         if (scale <= 0) return
+        if (!centerFollower) sharedScale = scale
         val ox = w / 2
-        val oy = (mapH - rear * scale).toFloat()
+        val oy = if (centerFollower) mapH / 2 else (mapH - rear * scale).toFloat()
         fun sx(y: Double) = ox - (y * scale).toFloat()
         fun sy(x: Double) = oy - (x * scale).toFloat()
 
@@ -207,5 +211,10 @@ class RelativeMapView @JvmOverloads constructor(
                 x += itemWidth
             }
         }
+    }
+
+    companion object {
+        /** 조작 탭 지도의 마지막 배율 [px/m]. 큰 지도가 같은 배율로 그리려고 쓴다. */
+        @Volatile var sharedScale = 0f
     }
 }
