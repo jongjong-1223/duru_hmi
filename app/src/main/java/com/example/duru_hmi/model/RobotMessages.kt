@@ -160,7 +160,7 @@ data class MpcErrTlm(
     @SerializedName("stamp_ns") val stampNs: Long = 0L
 )
 
-/** 10 Hz. hz 키: uwb, imu, pcb, leader, mpc. */
+/** 10 Hz. hz 키: uwb, pcb, leader (앱 표시 없음). */
 data class Telemetry(
     @SerializedName("t") val t: Double = 0.0,
     @SerializedName("clock_ns") val clockNs: Long = 0L,
