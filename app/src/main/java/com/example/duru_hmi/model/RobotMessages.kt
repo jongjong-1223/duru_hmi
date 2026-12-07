@@ -7,6 +7,7 @@ import com.google.gson.annotations.SerializedName
  * [장오토와 다름] 모든 메시지에 "type". 신뢰성 등급:
  *  - S 스트림: Heartbeat, DriveRequest (앱→로봇) / DuruStatus, Telemetry, Diagnostics (로봇→앱)
  *  - C 명령: CommandRequest (msg_id → 로봇이 Ack). SocketManager 가 1 s × 3 재전송 (비상정지는 0.2 s)
+ *    비상정지 해제는 따로 없다: set_mode MANUAL 이 비상정지를 풀고 MANUAL 로 (로봇 app_bridge, 2026-12-07)
  *  - R 알림: ParamSnapshot, ErrorEvent (msg_id → 앱이 AppAck)
  * Gson 이 생성자를 부르도록 모든 필드에 기본값을 둔다 (빠진 필드가 null 로 들어오지 않게).
  */
@@ -40,21 +41,16 @@ data class SetModeRequest(
     @SerializedName("target") val target: String
 ) : CommandRequest
 
-/** name: "home" */
-data class ActionRequest(
-    @SerializedName("type") override val type: String = "action",
-    @SerializedName("msg_id") override val msgId: String,
-    @SerializedName("name") val name: String
-) : CommandRequest
-
 data class EstopRequest(
     @SerializedName("type") override val type: String = "estop",
     @SerializedName("msg_id") override val msgId: String
 ) : CommandRequest
 
-data class EstopReleaseRequest(
-    @SerializedName("type") override val type: String = "estop_release",
-    @SerializedName("msg_id") override val msgId: String
+/** 라즈베리파이 종료·재부팅. action = "shutdown" | "reboot". 로봇은 AUTO·시뮬에서 거부. */
+data class PowerRequest(
+    @SerializedName("type") override val type: String = "power",
+    @SerializedName("msg_id") override val msgId: String,
+    @SerializedName("action") val action: String
 ) : CommandRequest
 
 data class ParamSetRequest(
@@ -156,6 +152,14 @@ data class LeverTlm(
     @SerializedName("actual") val actual: Double? = null
 )
 
+/** MPC 추종 오차 (AUTO). 지금 목표점 방향 기준: lon + = 뒤처짐, lat + = 뒷차가 오른쪽, psi = 목표 − 뒷차 [rad]. */
+data class MpcErrTlm(
+    @SerializedName("lon") val lon: Double = 0.0,
+    @SerializedName("lat") val lat: Double = 0.0,
+    @SerializedName("psi") val psi: Double = 0.0,
+    @SerializedName("stamp_ns") val stampNs: Long = 0L
+)
+
 /** 10 Hz. hz 키: uwb, imu, pcb, leader, mpc. */
 data class Telemetry(
     @SerializedName("t") val t: Double = 0.0,
@@ -165,6 +169,7 @@ data class Telemetry(
     @SerializedName("follower") val follower: FollowerMotion? = null,
     @SerializedName("paths") val paths: MpcPaths? = null,
     @SerializedName("lever") val lever: LeverTlm? = null,
+    @SerializedName("mpc_err") val mpcErr: MpcErrTlm? = null,
     @SerializedName("hz") val hz: Map<String, Double> = emptyMap(),
     @SerializedName("mpc_ms") val mpcMs: Double? = null
 )
@@ -205,10 +210,11 @@ data class ParamMeta(
     @SerializedName("label") val label: String = "",
     @SerializedName("unit") val unit: String = "",
     @SerializedName("group") val group: String = "",
-    @SerializedName("choices") val choices: List<Double> = emptyList()
+    @SerializedName("choices") val choices: List<Double> = emptyList(),
+    @SerializedName("desc") val desc: String = ""
 )
 
-/** R 등급. 값·기본값·범위·live(false = 바꾸면 추정기 다시 시작)·표시 정보·바꿀 수 있는 상태. */
+/** R 등급. 값·기본값·범위·live(false = UWB 측위는 바로 처음부터, 추정기는 다음 AUTO 부터)·표시 정보·바꿀 수 있는 상태. */
 data class ParamSnapshot(
     @SerializedName("msg_id") val msgId: String? = null,
     @SerializedName("revision") val revision: Long = 0L,

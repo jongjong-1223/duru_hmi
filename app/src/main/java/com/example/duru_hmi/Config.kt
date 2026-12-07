@@ -30,7 +30,6 @@ object Config {
     const val MAX_RETRIES = 3
     const val ESTOP_RETRY_MS = 200L        // 비상정지는 ack 가 올 때까지 빠르게 재전송
     const val ESTOP_MAX_RETRIES = 15       // 3 s
-    const val RELEASE_HOLD_MS = 2000L      // 비상정지 해제 버튼은 2 s 길게 눌러야 보낸다
 
     const val GRAPH_HISTORY_MS = 60_000L   // 그래프 보관
 

@@ -26,7 +26,8 @@ object CommandState {
     @Volatile var speedBits = SPEED_MED
     @Volatile var pendingMode: String? = null // 요청 중인 모드 (ack 오면 null)
     @Volatile var lastTelemetry: Telemetry? = null
-    @Volatile var lastDiagnostics: Diagnostics? = null
+    @Volatile var lastDiagnostics: Diagnostics? = null     // 연결이 끊겨도 남긴다 (진단 탭이 '연결 안 됨'으로 표시)
+    @Volatile var diagnosticsReceivedAt = 0L
     @Volatile var paramSnapshot: ParamSnapshot? = null
     @Volatile var statusReceivedAt = 0L
     @Volatile private var telemetryReceivedAt = 0L
@@ -39,7 +40,11 @@ object CommandState {
     fun canDrive(): Boolean = statusReady && status.state == "MANUAL" &&
         !status.inError && status.estop != true && pendingMode == null
 
-    // ── 텔레메트리 기록 (그래프 60 s, 지도 자취 10 s) ──
+    /** 진단이 최신인가 (로봇은 1 Hz 로 보낸다). */
+    val diagnosticsFresh: Boolean get() = connected && lastDiagnostics != null &&
+        SystemClock.elapsedRealtime() - diagnosticsReceivedAt <= 3_000L
+
+    // ── 텔레메트리 기록 (그래프 60 s). 연결이 끊겨도 지우지 않는다 (그래프가 멈춘 채 남음) ──
     data class TelemetryPoint(val timeMs: Long, val tlm: Telemetry)
     private val tlmHistory = ArrayDeque<TelemetryPoint>()
 
@@ -57,6 +62,9 @@ object CommandState {
     }
 
     fun getTelemetryHistory(): List<TelemetryPoint> = synchronized(tlmHistory) { tlmHistory.toList() }
+
+    /** 그래프 '초기화' 버튼. */
+    fun clearTelemetryHistory() = synchronized(tlmHistory) { tlmHistory.clear() }
 
     fun graphNowMs(): Long = synchronized(tlmHistory) {
         val latest = tlmHistory.lastOrNull()?.timeMs ?: return@synchronized 0L
@@ -87,6 +95,8 @@ object CommandState {
     fun reset() {
         connected = false
         clearRobotSession()
+        lastDiagnostics = null
+        clearTelemetryHistory()
         synchronized(events) { events.clear() }
         AppLogger.clear()
     }
@@ -99,9 +109,8 @@ object CommandState {
         speedBits = SPEED_MED
         pendingMode = null
         lastTelemetry = null
-        lastDiagnostics = null
         paramSnapshot = null
-        synchronized(tlmHistory) { tlmHistory.clear() }
+        // lastDiagnostics·그래프 기록은 남긴다 (끊긴 동안 마지막 상태를 보여 줌). 로봇 시계가 뒤로 가면 addTelemetry 가 지움
     }
 
     fun keyToDesc(key: Int) = when (key) {

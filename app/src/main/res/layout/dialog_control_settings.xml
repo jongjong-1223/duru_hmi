@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 설정: 로봇 주소 직접 입력 (mDNS 가 막힌 핫스팟용, docs/DESIGN.md 6.1). 마지막으로 성공한 주소는 앱이 기억한다 -->
+<!-- 설정: 로봇 주소 직접 입력 (mDNS 가 막힌 핫스팟용, docs/DESIGN.md 6.1), 라즈베리파이 종료·재부팅.
+     마지막으로 성공한 주소는 앱이 기억한다 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -56,6 +57,45 @@
         android:layout_height="wrap_content"
         android:paddingTop="12dp"
         android:text="mDNS(_robot._tcp)로 로봇을 찾으면 그 주소로 자동으로 바뀝니다."
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="20dp"
+        android:paddingBottom="8dp"
+        android:text="라즈베리파이"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/btnReboot"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginEnd="6dp"
+            android:text="⟳ 재부팅" />
+        <Button
+            android:id="@+id/btnPoweroff"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:backgroundTint="@color/accent_red"
+            android:text="⏻ 종료"
+            android:textColor="@color/white" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="6dp"
+        android:text="AUTO 중에는 로봇이 거부합니다. 종료 뒤에는 전원을 다시 넣어야 켜집니다."
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 

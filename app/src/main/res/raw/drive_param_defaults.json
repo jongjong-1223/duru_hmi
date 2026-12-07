@@ -4,13 +4,13 @@
     "carrier_length": 2.3,
     "uwb_dz": 0.0,
     "bumper_gap": 1.5,
-    "r_x_variance": 0.000324,
-    "r_y_variance": 0.0081,
-    "r_yaw_variance": 6.25,
-    "q_follower_speed": 6.25e-06,
-    "q_follower_yaw": 1e-08,
-    "q_leader_accel": 0.0001,
-    "q_leader_curvature": 2.5e-05,
+    "r_dx": 0.018,
+    "r_dy": 0.09,
+    "r_dpsi_deg": 2.5,
+    "sig_follower_speed": 0.05,
+    "sig_follower_yaw": 0.114591559,
+    "sig_leader_accel": 0.2,
+    "sig_leader_curvature": 0.1,
     "mpc_q_lon": 5.0,
     "mpc_q_lat": 5.0,
     "mpc_q_psi": 4.0,
@@ -23,103 +23,120 @@
       "label": "앞차 차폭",
       "unit": "m",
       "group": "차량과 추종",
-      "choices": []
+      "choices": [],
+      "desc": "지도 그림에만 씀"
     },
     "carrier_length": {
       "label": "앞차 전장",
       "unit": "m",
       "group": "차량과 추종",
-      "choices": []
+      "choices": [],
+      "desc": "태그를 차 뒤끝(−전장/2)으로 같이 옮김"
     },
     "uwb_dz": {
       "label": "앞차 태그 − 뒷차 앵커 높이",
       "unit": "m",
       "group": "차량과 추종",
-      "choices": []
+      "choices": [],
+      "desc": "UWB 거리를 수평 거리로 바꿀 때 씀"
     },
     "bumper_gap": {
       "label": "목표 차간 간격 (범퍼 사이)",
       "unit": "m",
       "group": "차량과 추종",
-      "choices": []
+      "choices": [],
+      "desc": "앞차 뒤 범퍼 ~ 뒷차 앞 범퍼"
     },
-    "r_x_variance": {
-      "label": "종방향 측위 오차",
-      "unit": "m²",
-      "group": "측정 잡음 R",
-      "choices": []
+    "r_dx": {
+      "label": "UWB 측위 앞뒤 오차",
+      "unit": "m",
+      "group": "측정 잡음 R (1σ)",
+      "choices": [],
+      "desc": "UWB 측위 X 의 표준편차. 크면 측위를 덜 믿음"
     },
-    "r_y_variance": {
-      "label": "횡방향 측위 오차",
-      "unit": "m²",
-      "group": "측정 잡음 R",
-      "choices": []
+    "r_dy": {
+      "label": "UWB 측위 좌우 오차",
+      "unit": "m",
+      "group": "측정 잡음 R (1σ)",
+      "choices": [],
+      "desc": "UWB 측위 Y 의 표준편차"
     },
-    "r_yaw_variance": {
-      "label": "상대 헤딩 측위 오차",
-      "unit": "°²",
-      "group": "측정 잡음 R",
-      "choices": []
+    "r_dpsi_deg": {
+      "label": "UWB 측위 방향 오차",
+      "unit": "°",
+      "group": "측정 잡음 R (1σ)",
+      "choices": [],
+      "desc": "UWB 측위 상대 헤딩의 표준편차"
     },
-    "q_follower_speed": {
-      "label": "팔로워 속도 오차 (X/Y 공통)",
-      "unit": "m²",
-      "group": "프로세스 잡음 Q (20 Hz 기준)",
-      "choices": []
+    "sig_follower_speed": {
+      "label": "팔로워 속도 오차",
+      "unit": "m/s",
+      "group": "프로세스 잡음 Q (1σ)",
+      "choices": [],
+      "desc": "추정기에 넣는 뒷차 속도의 표준편차"
     },
-    "q_follower_yaw": {
+    "sig_follower_yaw": {
       "label": "팔로워 요레이트 오차",
-      "unit": "rad²",
-      "group": "프로세스 잡음 Q (20 Hz 기준)",
-      "choices": []
+      "unit": "°/s",
+      "group": "프로세스 잡음 Q (1σ)",
+      "choices": [],
+      "desc": "뒷차 IMU 요레이트의 표준편차"
     },
-    "q_leader_accel": {
+    "sig_leader_accel": {
       "label": "리더 가감속",
-      "unit": "(m/s)²",
-      "group": "프로세스 잡음 Q (20 Hz 기준)",
-      "choices": []
+      "unit": "m/s²",
+      "group": "프로세스 잡음 Q (1σ)",
+      "choices": [],
+      "desc": "클수록 앞차 속도 변화를 빨리 따라감"
     },
-    "q_leader_curvature": {
+    "sig_leader_curvature": {
       "label": "리더 곡률 변화",
-      "unit": "1/m²",
-      "group": "프로세스 잡음 Q (20 Hz 기준)",
-      "choices": []
+      "unit": "1/(m·s)",
+      "group": "프로세스 잡음 Q (1σ)",
+      "choices": [],
+      "desc": "클수록 앞차 조향 변화를 빨리 따라감"
     },
     "mpc_q_lon": {
       "label": "종방향 오차 가중",
       "unit": "",
       "group": "MPC 비용",
-      "choices": []
+      "choices": [],
+      "desc": "목표점 앞뒤 오차"
     },
     "mpc_q_lat": {
       "label": "횡방향 오차 가중",
       "unit": "",
       "group": "MPC 비용",
-      "choices": []
+      "choices": [],
+      "desc": "목표점 좌우 오차"
     },
     "mpc_q_psi": {
       "label": "헤딩 오차 가중",
       "unit": "",
       "group": "MPC 비용",
-      "choices": []
+      "choices": [],
+      "desc": "목표 방향 오차"
     },
     "mpc_r_du": {
       "label": "레버 평활화",
       "unit": "",
       "group": "MPC 비용",
-      "choices": []
+      "choices": [],
+      "desc": "레버 변화량 비용"
     },
     "mpc_w_sw": {
       "label": "모드 전환 비용",
       "unit": "",
       "group": "MPC 비용",
-      "choices": []
+      "choices": [],
+      "desc": "0.5 s 안에 다시 바꾸는 비용"
     },
     "mpc_switch_cost_after_hold": {
       "label": "유지 후 모드 전환 비용",
       "unit": "",
       "group": "MPC 비용",
-      "choices": []
+      "choices": [],
+      "desc": "충분히 유지한 뒤 바꾸는 비용"
     }
   },
   "limits": {
@@ -139,33 +156,33 @@
       0.0,
       8.0
     ],
-    "r_x_variance": [
-      4e-06,
-      0.25
+    "r_dx": [
+      0.002,
+      0.5
     ],
-    "r_y_variance": [
-      2.5e-05,
+    "r_dy": [
+      0.005,
       1.0
     ],
-    "r_yaw_variance": [
-      0.010000000000000002,
-      900.0
+    "r_dpsi_deg": [
+      0.1,
+      30.0
     ],
-    "q_follower_speed": [
+    "sig_follower_speed": [
       0.0,
-      0.25
+      1.0
     ],
-    "q_follower_yaw": [
+    "sig_follower_yaw": [
       0.0,
-      0.25
+      10.0
     ],
-    "q_leader_accel": [
+    "sig_leader_accel": [
       0.0,
-      0.25
+      5.0
     ],
-    "q_leader_curvature": [
+    "sig_leader_curvature": [
       0.0,
-      0.25
+      2.0
     ],
     "mpc_q_lon": [
       0.0,
@@ -197,13 +214,13 @@
     "carrier_length": true,
     "uwb_dz": false,
     "bumper_gap": true,
-    "r_x_variance": false,
-    "r_y_variance": false,
-    "r_yaw_variance": false,
-    "q_follower_speed": false,
-    "q_follower_yaw": false,
-    "q_leader_accel": false,
-    "q_leader_curvature": false,
+    "r_dx": false,
+    "r_dy": false,
+    "r_dpsi_deg": false,
+    "sig_follower_speed": false,
+    "sig_follower_yaw": false,
+    "sig_leader_accel": false,
+    "sig_leader_curvature": false,
     "mpc_q_lon": true,
     "mpc_q_lat": true,
     "mpc_q_psi": true,

@@ -14,16 +14,16 @@ import com.example.duru_hmi.model.*
 /**
  * 조작 탭 (docs/DESIGN.md 5절, 장오토 ControlFragment 자리).
  * - 모드 요청 MANUAL / AUTO (set_mode → ack, 거부면 사유 대화상자)
- * - 호밍 (action). 추정 다시 시작 버튼은 2026-12-05 없앰 (추정기가 AUTO 들어갈 때마다 새로 시작)
+ *   비상정지 중 MANUAL = 로봇이 비상정지를 풀고 MANUAL (해제 버튼 없음, 2026-12-07)
+ * - 호밍 버튼 없음: 컨트롤 보드가 켜지면서 스스로 한다 (2026-12-07 없앰)
  * - 조이스틱·속도 바: 장오토와 같다 (문턱 0.3, 한 방향만). MANUAL 이 아니면 받지 않는다
  *   바뀌면 바로 drive 를 보내고, 원점이 아닌 동안은 RobotConnectionService 가 0.1 s 마다 다시 보낸다
- * - 상대 위치 지도 (RelativeMapView), 레버 지령/실제, 정지 시퀀스 단계
+ * - 상대 위치 지도 (RelativeMapView), 글줄 하나: 범퍼 목표 · 레버 지령/실제 · 선회 모드
  */
 class ControlFragment : Fragment() {
 
     private lateinit var relMap: RelativeMapView
     private lateinit var tvLever: TextView
-    private lateinit var tvSeq: TextView
     private lateinit var tvRequested: TextView
     private lateinit var tvJoystick: TextView
     private lateinit var joystick: JoystickView
@@ -59,7 +59,6 @@ class ControlFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         relMap = view.findViewById(R.id.relMap)
         tvLever = view.findViewById(R.id.tvLever)
-        tvSeq = view.findViewById(R.id.tvSeq)
         tvRequested = view.findViewById(R.id.tvRequested)
         tvJoystick = view.findViewById(R.id.tvJoystick)
         joystick = view.findViewById(R.id.joystickView)
@@ -70,7 +69,6 @@ class ControlFragment : Fragment() {
 
         view.findViewById<Button>(R.id.btnManual).setOnClickListener { requestMode("MANUAL") }
         view.findViewById<Button>(R.id.btnAuto).setOnClickListener { requestMode("AUTO") }
-        view.findViewById<Button>(R.id.btnHome).setOnClickListener { confirmAction("home", "호밍", "레버를 끝까지 움직여 원점을 잡습니다. 진행할까요?") }
 
         setupSpeedSlider()
 
@@ -145,25 +143,6 @@ class ControlFragment : Fragment() {
         }
     }
 
-    private fun confirmAction(name: String, title: String, msg: String) {
-        if (!CommandState.connected) {
-            showDialog("연결 안 됨", "로봇에 연결되어 있지 않습니다.")
-            return
-        }
-        AlertDialog.Builder(requireContext()).setTitle(title).setMessage(msg)
-            .setPositiveButton("진행") { _, _ ->
-                SocketManager.command(ActionRequest(msgId = SocketManager.generateId(), name = name)) { ack ->
-                    if (!isAdded) return@command
-                    when {
-                        ack == null -> showDialog("응답 없음", "로봇이 '$title' 에 답하지 않습니다.")
-                        !ack.accepted -> showDialog("$title 거부", ack.reason.ifEmpty { "사유 없음" })
-                        else -> Toast.makeText(requireContext(), "$title: ${ack.reason.ifEmpty { "수락" }}", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-            .setNegativeButton("취소", null).show()
-    }
-
     private fun showDialog(title: String, msg: String) {
         AlertDialog.Builder(requireContext()).setTitle(title).setMessage(msg).setPositiveButton("확인", null).show()
     }
@@ -172,14 +151,17 @@ class ControlFragment : Fragment() {
         val p = CommandState.paramSnapshot
         relMap.setGeometry(p?.geometry)
         relMap.setTargetGap(p?.values?.get("bumper_gap"))
+        updateMap()
     }
 
     private fun updateMap() {
         val t = CommandState.mapTelemetry()
         relMap.setTelemetry(t)
         val lv = t?.lever
-        tvLever.text = if (lv == null) "레버 -" else
-            "레버 지령 ${fmtDeg(lv.cmd)} / 실제 ${fmtDeg(lv.actual)}  선회 ${lv.turn ?: "-"}"
+        val gap = CommandState.paramSnapshot?.values?.get("bumper_gap")
+        val gapText = if (gap == null) "범퍼 목표 -" else "범퍼 목표 %.2f m".format(gap)
+        tvLever.text = if (lv == null) "$gapText  ·  레버 -" else
+            "$gapText  ·  레버 지령 ${fmtDeg(lv.cmd)} / 실제 ${fmtDeg(lv.actual)}  ·  선회 ${lv.turn ?: "-"}"
     }
 
     private fun fmtDeg(v: Double?) = if (v == null) "-" else "%.1f°".format(v)
@@ -189,7 +171,6 @@ class ControlFragment : Fragment() {
         val s = CommandState.status
         val canDrive = CommandState.canDrive()
 
-        tvSeq.text = "정지 시퀀스 ${s.stopSeq.ifEmpty { "-" }}  ·  선택기 ${s.mux.ifEmpty { "-" }}"
         val target = CommandState.pendingMode
         tvRequested.text = target?.let { "요청 중: $it" } ?: ""
         tvRequested.visibility = if (target == null) View.GONE else View.VISIBLE
@@ -208,9 +189,6 @@ class ControlFragment : Fragment() {
             setBackgroundColor(if (s.state == "AUTO") green else if (ok && s.state == "MANUAL") blue else gray)
             setTextColor(Color.WHITE)
         }
-        val actionOk = ok && s.state != "AUTO"
-        view?.findViewById<Button>(R.id.btnHome)?.isEnabled = actionOk
-
         joystick.alpha = if (canDrive) 1f else 0.35f
         if (!canDrive && CommandState.keyBits != 0) {
             CommandState.keyBits = 0

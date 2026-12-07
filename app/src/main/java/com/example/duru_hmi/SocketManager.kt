@@ -242,7 +242,10 @@ object SocketManager {
                     handler.removeCallbacks(telemetryWatchdog)
                     handler.postDelayed(telemetryWatchdog, Config.STATUS_TIMEOUT_MS + 1)
                 }
-                "diagnostics" -> CommandState.lastDiagnostics = gson.fromJson(text, Diagnostics::class.java)
+                "diagnostics" -> {
+                    CommandState.lastDiagnostics = gson.fromJson(text, Diagnostics::class.java)
+                    CommandState.diagnosticsReceivedAt = SystemClock.elapsedRealtime()
+                }
                 "ack" -> {
                     val ack = gson.fromJson(text, Ack::class.java)
                     val req = ack.msgId?.let { pendingRequests.remove(it) }
@@ -357,13 +360,14 @@ object SocketManager {
         val json = gson.toJson(req)
         val desc = when (req) {
             is SetModeRequest -> "set_mode ${req.target}"
-            is ActionRequest -> "action ${req.name}"
+            is PowerRequest -> "power ${req.action}"
             else -> req.type
         }
         AppLogger.tx("$desc [ID: ${req.msgId}]")
         val timeout = when (req) {
             is EstopRequest -> Config.ESTOP_RETRY_MS
             is ParamSetRequest, is ParamResetRequest -> 2500L
+            is SetModeRequest -> 2000L       // MANUAL 은 로봇이 비상정지를 먼저 풀어서 몇 초 걸릴 수 있다
             else -> Config.RETRY_TIMEOUT_MS
         }
         enqueueRetry(

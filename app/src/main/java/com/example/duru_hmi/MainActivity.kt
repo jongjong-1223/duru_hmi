@@ -1,13 +1,9 @@
 package com.example.duru_hmi
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
@@ -22,9 +18,10 @@ import com.google.android.material.navigation.NavigationView
 /**
  * 장오토 MainActivity 구조 그대로 (서랍 메뉴 + 탭 Fragment, NSD, 연결 서비스, 로그·설정 대화상자).
  * [장오토와 다름]
- *  - 모든 탭 위 막대(layout_top_bar)에 상태·연결·에러 사유, 큰 비상정지, 해제(2 s 길게) — setupTopBar 가 연결
+ *  - 모든 탭 위 막대(layout_top_bar)에 상태·연결·에러 사유, 큰 비상정지 — setupTopBar 가 연결.
+ *    해제 버튼은 없다: 조작 탭 MANUAL 을 누르면 로봇이 비상정지를 풀고 MANUAL 로 (2026-12-07)
  *  - error_event (ERROR 진입, AUTO 중 앱 끊김) 는 대화상자로 알린다
- *  - 설정: 장오토의 전원 끄기·VIDEO·SAFE 대신 로봇 주소 직접 입력 (핫스팟이 mDNS 를 막을 때)
+ *  - 설정: 로봇 주소 직접 입력 (핫스팟이 mDNS 를 막을 때), 라즈베리파이 종료·재부팅 (장오토 전원 끄기 자리)
  *  - 큰 지도: 전역 지도 대신 상대 위치 지도
  */
 class MainActivity : AppCompatActivity() {
@@ -33,8 +30,6 @@ class MainActivity : AppCompatActivity() {
     private var mapFullInDialog: RelativeMapView? = null
     private var logContainerInDialog: LinearLayout? = null
     private var topBar: View? = null
-    private val handler = Handler(Looper.getMainLooper())
-    private var releaseRunnable: Runnable? = null
 
     private val updateListener: (String) -> Unit = { type ->
         when (type) {
@@ -111,9 +106,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun showEventDialog(e: ErrorEvent) {
         if (e.kind == "link_lost") {
-            showSimpleDialog("연결 끊김 → 수동", "${e.reason}\n자동 추종을 멈추고 MANUAL 로 바뀌었습니다.")
+            showSimpleDialog("연결 끊김 → 수동", "${e.reason}\n자동주행을 멈추고 MANUAL 로 바뀌었습니다.")
         } else {
-            showSimpleDialog("에러 (${e.state})", "${e.reason}\n\n원인을 없앤 뒤 '수동 MANUAL' 을 눌러 풀어 주세요.")
+            showSimpleDialog("에러 (${e.state})", "${e.reason}\n\n원인을 없앤 뒤 '수동 MANUAL' 을 눌러 풀어 주세요.\n(비상정지도 MANUAL 이 풉니다)")
         }
     }
 
@@ -122,7 +117,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** 각 탭이 onCreateView 에서 부른다: 위 막대 연결 + 인셋 처리 (장오토와 같음). */
-    @SuppressLint("ClickableViewAccessibility")
     fun setupTopBar(root: View) {
         val bar = root.findViewById<View>(R.id.topBar)
         topBar = bar
@@ -152,30 +146,6 @@ class MainActivity : AppCompatActivity() {
         root.findViewById<View>(R.id.btnLogs).setOnClickListener { showLogsDialog() }
         root.findViewById<View>(R.id.btnSettings).setOnClickListener { showSettingsDialog() }
         root.findViewById<Button>(R.id.btnEstop).setOnClickListener { sendEstop() }
-
-        // 해제: 2 s 길게 눌러야 보낸다 (손을 떼면 취소)
-        val btnRelease = root.findViewById<Button>(R.id.btnRelease)
-        btnRelease.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    btnRelease.text = "누르고 있기…"
-                    val r = Runnable {
-                        btnRelease.text = "해제 (2초)"
-                        releaseRunnable = null
-                        sendEstopRelease()
-                    }
-                    releaseRunnable?.let { handler.removeCallbacks(it) }
-                    releaseRunnable = r
-                    handler.postDelayed(r, Config.RELEASE_HOLD_MS)
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    releaseRunnable?.let { handler.removeCallbacks(it) }
-                    releaseRunnable = null
-                    btnRelease.text = "해제 (2초)"
-                }
-            }
-            true
-        }
         updateTopBar()
     }
 
@@ -192,17 +162,6 @@ class MainActivity : AppCompatActivity() {
                 ack == null -> showSimpleDialog("비상정지 응답 없음", "로봇이 비상정지에 답하지 않습니다.\n차의 비상정지 스위치를 쓰세요.")
                 !ack.accepted -> showSimpleDialog("비상정지 실패", ack.reason)
                 else -> Toast.makeText(this, "비상정지 보냄", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun sendEstopRelease() {
-        if (!CommandState.connected) return
-        SocketManager.command(EstopReleaseRequest(msgId = SocketManager.generateId())) { ack ->
-            when {
-                ack == null -> showSimpleDialog("해제 응답 없음", "로봇이 비상정지 해제에 답하지 않습니다.")
-                !ack.accepted -> showSimpleDialog("해제 거부", ack.reason)
-                else -> showSimpleDialog("비상정지 해제", "풀렸습니다. 다시 움직이려면 '수동 MANUAL' 을 누르세요.")
             }
         }
     }
@@ -284,7 +243,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 설정: 로봇 주소 직접 입력 (docs/DESIGN.md 6.1). */
+    /** 설정: 로봇 주소 직접 입력 (docs/DESIGN.md 6.1), 라즈베리파이 종료·재부팅. */
     fun showSettingsDialog() {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_control_settings, null)
         val dialog = AlertDialog.Builder(this).setView(view).create()
@@ -304,13 +263,36 @@ class MainActivity : AppCompatActivity() {
             SocketManager.updateHost(host, port)
             dialog.dismiss()
         }
+        view.findViewById<Button>(R.id.btnReboot).setOnClickListener {
+            confirmPower("reboot", "재부팅", "라즈베리파이를 다시 시작합니다. 1~2분 동안 연결이 끊깁니다.")
+        }
+        view.findViewById<Button>(R.id.btnPoweroff).setOnClickListener {
+            confirmPower("shutdown", "종료", "라즈베리파이를 끕니다. 다시 켜려면 전원을 다시 넣어야 합니다.")
+        }
         dialog.show()
+    }
+
+    private fun confirmPower(action: String, title: String, msg: String) {
+        if (!CommandState.connected) {
+            showSimpleDialog("연결 안 됨", "로봇에 연결되어 있지 않습니다.")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("라즈베리파이 $title").setMessage(msg)
+            .setPositiveButton(title) { _, _ ->
+                SocketManager.command(PowerRequest(msgId = SocketManager.generateId(), action = action)) { ack ->
+                    when {
+                        ack == null -> showSimpleDialog("$title 응답 없음", "로봇이 답하지 않습니다.")
+                        !ack.accepted -> showSimpleDialog("$title 거부", ack.reason.ifEmpty { "사유 없음" })
+                        else -> showSimpleDialog("라즈베리파이 $title", "1초 뒤 ${title}합니다. 연결이 끊어집니다.")
+                    }
+                }
+            }
+            .setNegativeButton("취소", null).show()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         SocketManager.removeUpdateListener(updateListener)
-        releaseRunnable?.let { handler.removeCallbacks(it) }
         nsdHelperInstance?.stopDiscovery()
         nsdHelperInstance = null
 

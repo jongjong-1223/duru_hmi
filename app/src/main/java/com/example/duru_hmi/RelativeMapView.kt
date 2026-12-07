@@ -12,10 +12,14 @@ import com.example.duru_hmi.model.Geometry
 import com.example.duru_hmi.model.Telemetry
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 
-/** 팔로워 원점, +X는 위, +Y는 왼쪽, 양의 헤딩은 반시계 방향. */
+/**
+ * 팔로워 원점, +X는 위, +Y는 왼쪽, 양의 헤딩은 반시계 방향.
+ * - 차는 사각형 + 중심점. 팔로워 중심을 지나는 x·y 축은 회색 선
+ * - 보이는 범위: 앞은 리더 중심까지 (리더가 없으면 목표 위치의 리더 중심), 뒤는 팔로워 뒤끝까지 → 배율을 크게
+ * - 글자는 아래 범례만 (상대 위치 숫자·범퍼 목표는 지도 밖 조작 탭 글줄에)
+ */
 class RelativeMapView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyle: Int = 0
 ) : View(context, attrs, defStyle) {
@@ -24,16 +28,18 @@ class RelativeMapView @JvmOverloads constructor(
     private var geometry = Geometry()
     private var telemetry: Telemetry? = null
     private var targetGap = 1.5
-    var viewRangeM = 8f
+    /** 앞쪽 최소 범위 [m] (0 = 리더 중심까지만). 큰 지도 대화상자는 넓게 본다. */
+    var viewRangeM = 0f
 
     private val dp = resources.displayMetrics.density
     private val followerPaint = line("#374151", 2f)
     private val uwbPaint = line("#005EB8", 2f, floatArrayOf(5f, 3f))
-    private val estimatePaint = line("#A44900", 2f)
+    private val estimatePaint = line("#D32F2F", 2f)
     private val leaderPathPaint = line("#00786F", 2f)
     private val referencePaint = line("#7C3AED", 2f, floatArrayOf(5f, 3f))
     private val predictionPaint = line("#C2185B", 2.5f)
-    private val gridPaint = line("#E4E8EC", 0.75f)
+    private val gridPaint = line("#EEF1F4", 0.75f)
+    private val axisPaint = line("#9AA0A6", 1.25f)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#263442")
         textSize = 12 * dp
@@ -47,6 +53,11 @@ class RelativeMapView @JvmOverloads constructor(
             strokeJoin = Paint.Join.ROUND
             if (dash != null) pathEffect = DashPathEffect(dash.map { it * dp }.toFloatArray(), 0f)
         }
+
+    private fun dotPaint(of: Paint) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = of.color
+        style = Paint.Style.FILL
+    }
 
     fun setGeometry(value: Geometry?) {
         geometry = value ?: Geometry()
@@ -82,45 +93,65 @@ class RelativeMapView @JvmOverloads constructor(
             Triple("레퍼런스", paths?.reference, referencePaint),
             Triple("팔로워 예측", paths?.predictedPath, predictionPaint)
         )
-        val leaderRadius = hypot(geometry.carrier.lengthM, geometry.carrier.widthM) / 2
-        var forward = (viewRangeM * 0.70).toDouble()
-        var lateral = 3.0
-        var rear = geometry.follower.lengthM / 2 + 0.3
-        for (pose in listOfNotNull(measurement, estimate)) {
-            forward = maxOf(forward, pose.x + leaderRadius + 0.5)
-            lateral = maxOf(lateral, abs(pose.y) + leaderRadius + 0.5)
+
+        // 범례 (아래 한두 줄) — 먼저 높이를 정한다
+        val legend = buildList {
+            if (measurement != null) add("UWB 측위" to uwbPaint)
+            if (estimate != null) add("EKF 추정" to estimatePaint)
+            for ((label, points, paint) in pathLayers) {
+                if (!points.isNullOrEmpty()) add(label to paint)
+            }
         }
+        val w = width.toFloat()
+        val h = height.toFloat()
+        var legendRows = 1
+        run {
+            var x = 8 * dp
+            for ((label, _) in legend) {
+                val itemWidth = 20 * dp + textPaint.measureText(label)
+                if (x + itemWidth >= w && x > 8 * dp) { legendRows++; x = 8 * dp }
+                x += itemWidth
+            }
+        }
+        val legendH = (6 + 15 * legendRows) * dp
+
+        // 보이는 범위 [m]: 앞 = 리더 중심 (없으면 목표 위치), 뒤 = 팔로워 뒤끝, 옆 = 차·경로가 들어가게
+        val followerHalf = geometry.follower.lengthM / 2
+        val targetCenter = followerHalf + targetGap + geometry.carrier.lengthM / 2
+        val leaders = listOfNotNull(estimate, measurement)
+        var forward = maxOf(viewRangeM.toDouble(),
+            if (leaders.isEmpty()) targetCenter else leaders.maxOf { it.x }) + 0.25
+        var lateral = maxOf(geometry.follower.widthM, geometry.carrier.widthM) / 2 + 0.3
+        val rear = followerHalf + 0.2
+        for (pose in leaders) lateral = maxOf(lateral, abs(pose.y) + 0.3)
         for ((_, points, _) in pathLayers) {
             for (point in points.orEmpty()) {
                 val x = point.getOrNull(0) ?: continue
                 val y = point.getOrNull(1) ?: continue
-                if (!x.isFinite() || !y.isFinite()) continue
-                forward = maxOf(forward, x + 0.3)
-                lateral = maxOf(lateral, abs(y) + 0.3)
-                rear = maxOf(rear, -x + 0.3)
+                if (!x.isFinite() || !y.isFinite() || x > forward) continue
+                lateral = maxOf(lateral, abs(y) + 0.2)
             }
         }
+        forward = maxOf(forward, 1.0)
 
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val ox = w / 2
-        val oy = h * 0.75f
-        val labelHeight = (if (estimate != null) 62 else if (measurement != null) 46 else 28) * dp
-        val scale = minOf((oy - labelHeight) / forward, (ox - 6 * dp) / lateral,
-            (h - oy - 30 * dp) / rear)
+        val mapH = h - legendH
+        val scale = minOf(mapH / (forward + rear), (w / 2 - 4 * dp) / lateral).toFloat()
         if (scale <= 0) return
+        val ox = w / 2
+        val oy = (mapH - rear * scale).toFloat()
         fun sx(y: Double) = ox - (y * scale).toFloat()
         fun sy(x: Double) = oy - (x * scale).toFloat()
 
-        val gridStep = maxOf(1, (16 * dp / scale).toInt()).toDouble()
-        val rows = (h / scale / gridStep).toInt()
-        for (x in -rows..rows) {
-            canvas.drawLine(0f, sy(x * gridStep), w, sy(x * gridStep), gridPaint)
-        }
-        val side = (w / scale / 2 / gridStep).toInt()
-        for (y in -side..side) {
-            canvas.drawLine(sx(y * gridStep), 0f, sx(y * gridStep), h, gridPaint)
-        }
+        canvas.save()
+        canvas.clipRect(0f, 0f, w, mapH)
+        // 격자 (0.5 m 또는 1 m) + 팔로워 중심 축
+        val gridStep = if (scale > 60 * dp) 0.5 else 1.0
+        val rows = (mapH / scale / gridStep).toInt() + 2
+        for (i in -rows..rows) canvas.drawLine(0f, sy(i * gridStep), w, sy(i * gridStep), gridPaint)
+        val cols = (w / scale / 2 / gridStep).toInt() + 2
+        for (i in -cols..cols) canvas.drawLine(sx(i * gridStep), 0f, sx(i * gridStep), mapH, gridPaint)
+        canvas.drawLine(sx(0.0), 0f, sx(0.0), mapH, axisPaint)       // x 축 (앞)
+        canvas.drawLine(0f, sy(0.0), w, sy(0.0), axisPaint)          // y 축 (왼쪽)
 
         for ((_, points, paint) in pathLayers) {
             val path = Path()
@@ -153,32 +184,18 @@ class RelativeMapView @JvmOverloads constructor(
             }
             path.close()
             canvas.drawPath(path, paint)
-            val (frontX, frontY) = screen(l, 0.0)
-            canvas.drawLine(sx(pose.y), sy(pose.x), frontX, frontY, paint)
+            canvas.drawCircle(sx(pose.y), sy(pose.x), 4 * dp, dotPaint(paint))   // 중심점
         }
         body(Pose(0.0, 0.0, 0.0), geometry.follower.lengthM, geometry.follower.widthM, followerPaint)
         measurement?.let { body(it, geometry.carrier.lengthM, geometry.carrier.widthM, uwbPaint) }
         estimate?.let { body(it, geometry.carrier.lengthM, geometry.carrier.widthM, estimatePaint) }
+        canvas.restore()
 
-        canvas.drawText("팔로워 기준 · 범퍼 목표 %.2f m".format(targetGap), 8 * dp, 16 * dp, textPaint)
-        for ((index, item) in listOfNotNull(measurement?.let { "UWB" to it },
-            estimate?.let { "EKF" to it }).withIndex()) {
-            val (label, pose) = item
-            canvas.drawText("%s  X %.2f m  Y %.2f m  ψ %.1f°".format(label, pose.x, pose.y,
-                Math.toDegrees(pose.yaw)), 8 * dp, (32 + 16 * index) * dp, textPaint)
-        }
-        val legend = buildList {
-            if (measurement != null) add("UWB 측위" to uwbPaint)
-            if (estimate != null) add("EKF 추정" to estimatePaint)
-            for ((label, points, paint) in pathLayers) {
-                if (!points.isNullOrEmpty()) add(label to paint)
-            }
-        }
         if (legend.isEmpty()) {
-            canvas.drawText("앞차 위치 대기", 8 * dp, h - 8 * dp, textPaint)
+            canvas.drawText("앞차 위치 대기", 8 * dp, h - 6 * dp, textPaint)
         } else {
             var x = 8 * dp
-            var y = h - (if (legend.size > 3) 23 else 8) * dp
+            var y = mapH + 15 * dp
             for ((label, paint) in legend) {
                 val itemWidth = 20 * dp + textPaint.measureText(label)
                 if (x + itemWidth >= w && x > 8 * dp) {

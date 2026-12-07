@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 모든 탭 위에 보이는 막대 (docs/DESIGN.md 5절): 상태·연결, 에러 사유, 큰 비상정지, 해제(2 s 길게) -->
+<!-- 모든 탭 위에 보이는 막대 (docs/DESIGN.md 5절): 상태·연결, 에러 사유, 큰 비상정지. 해제는 조작 탭 MANUAL 이 한다 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -83,15 +83,6 @@
             android:ellipsize="end"
             android:text=""
             android:textColor="@color/accent_red"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/btnRelease"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginEnd="6dp"
-            android:text="해제 (2초)"
             android:textSize="12sp" />
 
         <Button
