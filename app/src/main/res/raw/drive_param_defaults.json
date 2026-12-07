@@ -4,6 +4,7 @@
     "carrier_length": 2.3,
     "uwb_dz": 0.0,
     "bumper_gap": 1.0,
+    "ref_heading_blend_length": 1.0,
     "r_dx": 0.018,
     "r_dy": 0.04,
     "r_dpsi_deg": 2.5,
@@ -47,6 +48,13 @@
       "group": "차량과 추종",
       "choices": [],
       "desc": "앞차 뒤 범퍼 ~ 뒷차 앞 범퍼"
+    },
+    "ref_heading_blend_length": {
+      "label": "리더 헤딩 필터 거리",
+      "unit": "m",
+      "group": "차량과 추종",
+      "choices": [],
+      "desc": "리더가 이만큼 가야 방향 변화를 궤적에 반영 (흔들림 무시). 클수록 선회를 질러감. 0 = 끔"
     },
     "r_dx": {
       "label": "UWB 측위 앞뒤 오차",
@@ -164,6 +172,10 @@
       0.0,
       8.0
     ],
+    "ref_heading_blend_length": [
+      0.0,
+      5.0
+    ],
     "r_dx": [
       0.002,
       0.5
@@ -226,6 +238,7 @@
     "carrier_length": true,
     "uwb_dz": false,
     "bumper_gap": true,
+    "ref_heading_blend_length": true,
     "r_dx": false,
     "r_dy": false,
     "r_dpsi_deg": false,
