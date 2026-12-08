@@ -300,7 +300,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 
 | type | 등급 | 필드 | 비고 |
 |---|---|---|---|
-| `heartbeat` | S, 2 Hz | `t` | 1.5 s 동안 없으면 연결 끊김 → `/app/link_alive false` (장오토 값) |
+| `heartbeat` | S, 2 Hz | `t` | 10 s 동안 없으면 연결 끊김 → `/app/link_alive false` (장오토 1.5 s. 2026-12-08 바꿈: Wi-Fi 흔들림에 AUTO 유지, 충돌은 UWB 가까움 정지) |
 | `drive` | S, 바뀔 때 + 원점 아닌 동안 10 Hz | `key_bits`, `speed_bits` | MANUAL 이 아니면 무시. 0.35 s 동안 없으면 원점 |
 | `set_mode` | C | `target: "MANUAL"/"AUTO"` | 2.2 표의 규칙 |
 | `action` | C | `name: "home"` | MANUAL 에서만. 앱은 더 쓰지 않는다 (2026-12-07, 호밍은 켜질 때 자동) |
@@ -343,7 +343,9 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
  (원인 해소 뒤) 앱 → set_mode {target:MANUAL} → ack {accepted:true}
 ```
 
-### 6.6 연결 끊김 (하트비트 1.5 s)
+### 6.6 연결 끊김 (앱 메시지 10 s 없음)
+
+소켓이 닫혀도 10 s 안에 다시 붙으면 끊김이 아니다. MANUAL 조이스틱은 따로 0.35 s 에 원점 (아래).
 
 | 상태 | 동작 |
 |---|---|

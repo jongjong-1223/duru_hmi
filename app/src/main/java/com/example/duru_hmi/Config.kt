@@ -26,7 +26,7 @@ object Config {
     /** 로봇 hello 의 protocol 과 같아야 조작할 수 있다. */
     const val PROTOCOL = "duru-1"
 
-    const val HEARTBEAT_PERIOD_MS = 500L   // 로봇은 1.5 s 동안 없으면 연결 끊김으로 본다
+    const val HEARTBEAT_PERIOD_MS = 500L   // 로봇은 10 s 동안 없으면 연결 끊김으로 본다
     const val DRIVE_PERIOD_MS = 100L       // 조이스틱이 원점이 아닌 동안 재전송 (로봇은 0.35 s 끊기면 원점)
     const val STATUS_TIMEOUT_MS = 1500L
     const val RETRY_TIMEOUT_MS = 1000L     // C 명령 재전송 간격
