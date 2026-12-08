@@ -24,6 +24,7 @@ object CommandState {
     @Volatile var status = DuruStatus()
     @Volatile var keyBits = 0
     @Volatile var speedBits = SPEED_MED
+    @Volatile var jogDir = 0                  // 인장/수축 버튼 (1 / -1 / 0)
     @Volatile var pendingMode: String? = null // 요청 중인 모드 (ack 오면 null)
     @Volatile var lastTelemetry: Telemetry? = null
     @Volatile var lastDiagnostics: Diagnostics? = null     // 연결이 끊겨도 남긴다 (진단 탭이 '연결 안 됨'으로 표시)
@@ -38,7 +39,11 @@ object CommandState {
         SystemClock.elapsedRealtime() - statusReceivedAt <= Config.STATUS_TIMEOUT_MS
 
     fun canDrive(): Boolean = statusReady && status.state == "MANUAL" &&
-        !status.inError && status.estop != true && pendingMode == null
+        !status.inError && status.estop != true && pendingMode == null && jogDir == 0
+
+    /** 인장/수축 버튼: AUTO·비상정지·모드 요청 중·조이스틱 조작 중이 아니면 (INIT·MANUAL·ERROR). */
+    fun canJog(): Boolean = statusReady && status.state != "AUTO" &&
+        status.estop != true && pendingMode == null && keyBits == 0
 
     /** 진단이 최신인가 (로봇은 1 Hz 로 보낸다). */
     val diagnosticsFresh: Boolean get() = connected && lastDiagnostics != null &&
@@ -107,6 +112,7 @@ object CommandState {
         statusReceivedAt = 0L
         keyBits = 0
         speedBits = SPEED_MED
+        jogDir = 0
         pendingMode = null
         lastTelemetry = null
         paramSnapshot = null

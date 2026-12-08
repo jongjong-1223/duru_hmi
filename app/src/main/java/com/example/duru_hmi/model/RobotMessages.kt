@@ -5,7 +5,7 @@ import com.google.gson.annotations.SerializedName
 /*
  * 두루 앱 ↔ 로봇 메시지 (프로토콜 "duru-1", docs/DESIGN.md 6절, 로봇 쪽 duru_hmi/protocol.py·app_bridge.py).
  * [장오토와 다름] 모든 메시지에 "type". 신뢰성 등급:
- *  - S 스트림: Heartbeat, DriveRequest (앱→로봇) / DuruStatus, Telemetry, Diagnostics (로봇→앱)
+ *  - S 스트림: Heartbeat, DriveRequest, JogRequest (앱→로봇) / DuruStatus, Telemetry, Diagnostics (로봇→앱)
  *  - C 명령: CommandRequest (msg_id → 로봇이 Ack). SocketManager 가 1 s × 3 재전송 (비상정지는 0.2 s)
  *    비상정지 해제는 따로 없다: set_mode MANUAL 이 비상정지를 풀고 MANUAL 로 (로봇 app_bridge, 2026-12-07)
  *  - R 알림: ParamSnapshot, ErrorEvent (msg_id → 앱이 AppAck)
@@ -33,6 +33,12 @@ data class DriveRequest(
     @SerializedName("type") val type: String = "drive",
     @SerializedName("key_bits") val keyBits: Int,
     @SerializedName("speed_bits") val speedBits: Int
+) : RobotRequest
+
+/** 레버 조그 (인장/수축 버튼). dir 1 = 인장, -1 = 수축, 0 = 멈춤. 로봇이 ACT 100 % 개루프 (호밍 불필요). */
+data class JogRequest(
+    @SerializedName("type") val type: String = "jog",
+    @SerializedName("dir") val dir: Int
 ) : RobotRequest
 
 data class SetModeRequest(

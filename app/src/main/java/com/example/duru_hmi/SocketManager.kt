@@ -329,6 +329,12 @@ object SocketManager {
         send(DriveRequest(keyBits = kb, speedBits = CommandState.speedBits))
     }
 
+    /** 지금 인장/수축 버튼 값을 보낸다 (바뀔 때 즉시 + 누르는 동안 RobotConnectionService 가 0.1 s 마다). */
+    fun sendJog() {
+        val dir = if (CommandState.canJog()) CommandState.jogDir else 0
+        send(JogRequest(dir = dir))
+    }
+
     fun requestMode(target: String, onResult: (Ack?) -> Unit) {
         if (!CommandState.statusReady || pendingModeRequest != null) return
         val request = ModeRequest(target, CommandState.status.stateStampNs, onResult)

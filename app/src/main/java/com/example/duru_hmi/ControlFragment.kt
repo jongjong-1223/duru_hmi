@@ -1,5 +1,6 @@
 package com.example.duru_hmi
 
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -16,6 +17,7 @@ import com.example.duru_hmi.model.*
  * - 모드 요청 MANUAL / AUTO (set_mode → ack, 거부면 사유 대화상자)
  *   비상정지 중 MANUAL = 로봇이 비상정지를 풀고 MANUAL (해제 버튼 없음, 2026-12-07)
  * - 호밍 (action). 컨트롤 보드는 켜질 때 스스로 호밍하지 않는다 → PCB 켠 뒤 한 번 (2026-12-07 없앴다가 12-08 되살림)
+ * - 인장/수축 (jog): 누르는 동안만 레버 액추에이터를 최대 출력으로 (로봇 ACT 개루프, 호밍 불필요). AUTO·비상정지 빼고 동작
  * - 조이스틱·속도 바: 장오토와 같다 (문턱 0.3, 한 방향만). MANUAL 이 아니면 받지 않는다
  *   바뀌면 바로 drive 를 보내고, 원점이 아닌 동안은 RobotConnectionService 가 0.1 s 마다 다시 보낸다
  * - 상대 위치 지도 (RelativeMapView), 글줄 하나: 범퍼 목표 · 레버 지령/실제 · 선회 모드
@@ -70,6 +72,8 @@ class ControlFragment : Fragment() {
         view.findViewById<Button>(R.id.btnManual).setOnClickListener { requestMode("MANUAL") }
         view.findViewById<Button>(R.id.btnAuto).setOnClickListener { requestMode("AUTO") }
         view.findViewById<Button>(R.id.btnHome).setOnClickListener { confirmAction("home", "호밍", "레버를 끝까지 움직여 원점을 잡습니다. 진행할까요?") }
+        setupJogButton(view.findViewById(R.id.btnExtend), 1)
+        setupJogButton(view.findViewById(R.id.btnRetract), -1)
 
         setupSpeedSlider()
 
@@ -144,6 +148,31 @@ class ControlFragment : Fragment() {
         }
     }
 
+    /** 누르는 동안만 조그 (dir 1 = 인장, -1 = 수축). 떼거나 손가락이 벗어나면 0. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupJogButton(button: Button, dir: Int) {
+        button.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    v.isPressed = true
+                    if (CommandState.canJog()) setJog(dir)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    setJog(0)
+                }
+            }
+            true
+        }
+    }
+
+    private fun setJog(dir: Int) {
+        if (CommandState.jogDir == dir) return
+        CommandState.jogDir = dir
+        SocketManager.sendJog()                 // 바뀌면 즉시 (누르는 동안은 RobotConnectionService 가 0.1 s 마다)
+        if (isAdded) syncUi()
+    }
+
     private fun confirmAction(name: String, title: String, msg: String) {
         if (!CommandState.connected) {
             showDialog("연결 안 됨", "로봇에 연결되어 있지 않습니다.")
@@ -209,7 +238,14 @@ class ControlFragment : Fragment() {
             setBackgroundColor(if (s.state == "AUTO") green else if (ok && s.state == "MANUAL") blue else gray)
             setTextColor(Color.WHITE)
         }
-        view?.findViewById<Button>(R.id.btnHome)?.isEnabled = ok && s.state != "AUTO"
+        view?.findViewById<Button>(R.id.btnHome)?.isEnabled = ok && s.state != "AUTO" && CommandState.jogDir == 0
+        val canJog = CommandState.canJog()
+        view?.findViewById<Button>(R.id.btnExtend)?.isEnabled = canJog && CommandState.jogDir != -1
+        view?.findViewById<Button>(R.id.btnRetract)?.isEnabled = canJog && CommandState.jogDir != 1
+        if (!canJog && CommandState.jogDir != 0) {
+            CommandState.jogDir = 0
+            SocketManager.sendJog()
+        }
 
         joystick.alpha = if (canDrive) 1f else 0.35f
         if (!canDrive && CommandState.keyBits != 0) {
@@ -237,10 +273,14 @@ class ControlFragment : Fragment() {
     override fun onPause() {
         super.onPause()
         SocketManager.removeUpdateListener(updateListener)
-        // 화면을 떠나면 조이스틱을 놓은 것으로 본다
+        // 화면을 떠나면 조이스틱·인장/수축 버튼을 놓은 것으로 본다
         if (CommandState.keyBits != 0) {
             CommandState.keyBits = 0
             SocketManager.sendDrive()
+        }
+        if (CommandState.jogDir != 0) {
+            CommandState.jogDir = 0
+            SocketManager.sendJog()
         }
     }
 }
