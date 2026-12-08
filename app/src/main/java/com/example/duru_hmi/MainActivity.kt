@@ -20,7 +20,7 @@ import com.google.android.material.navigation.NavigationView
  * [장오토와 다름]
  *  - 모든 탭 위 막대(layout_top_bar)에 상태·연결·에러 사유, 큰 비상정지 — setupTopBar 가 연결.
  *    해제 버튼은 없다: 조작 탭 MANUAL 을 누르면 로봇이 비상정지를 풀고 MANUAL 로 (2026-12-07)
- *  - error_event (ERROR 진입, AUTO 중 앱 끊김) 는 대화상자로 알린다
+ *  - error_event (ERROR 진입, AUTO 중 앱 끊김, 일시정지 pause) 는 대화상자로 알린다
  *  - 설정: 로봇 주소 직접 입력 (핫스팟이 mDNS 를 막을 때), 라즈베리파이 종료·재부팅 (장오토 전원 끄기 자리)
  *  - 큰 지도: 전역 지도 대신 상대 위치 지도
  */
@@ -107,6 +107,9 @@ class MainActivity : AppCompatActivity() {
     private fun showEventDialog(e: ErrorEvent) {
         if (e.kind == "link_lost") {
             showSimpleDialog("연결 끊김 → 수동", "${e.reason}\n자동주행을 멈추고 MANUAL 로 바뀌었습니다.")
+        } else if (e.kind == "pause") {
+            showSimpleDialog("일시정지 (자동주행 유지)",
+                "${e.reason}\n\nUWB 가 돌아오면 스스로 다시 출발합니다. 차에 다가가지 마세요.\n멈추려면 '수동 MANUAL' 을 누르세요.")
         } else {
             showSimpleDialog("에러 (${e.state})", "${e.reason}\n\n원인을 없앤 뒤 '수동 MANUAL' 을 눌러 풀어 주세요.\n(비상정지도 MANUAL 이 풉니다)")
         }

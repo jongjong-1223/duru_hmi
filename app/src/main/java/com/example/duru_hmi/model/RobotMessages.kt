@@ -228,7 +228,7 @@ data class ParamSnapshot(
     @SerializedName("levels") val levels: Map<String, Double> = emptyMap()
 )
 
-/** R 등급. kind = "error" (ERROR 진입) | "link_lost" (AUTO 중 앱 끊김 → MANUAL). */
+/** R 등급. kind = "error" (ERROR 진입) | "link_lost" (AUTO 중 앱 끊김 → MANUAL) | "pause" (MPC 일시정지, AUTO 유지). */
 data class ErrorEvent(
     @SerializedName("msg_id") val msgId: String? = null,
     @SerializedName("kind") val kind: String = "",

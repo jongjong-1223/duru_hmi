@@ -317,7 +317,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 | `telemetry` | S, 10 Hz | ROS `clock_ns`, `uwb`(측위·거리·유효), `leader`(EKF), `follower`(모델 속도·IMU 요레이트), `paths`(프레임·제어 주기 타임스탬프·경로별 [x,y] 점), 레버·센서 주기·MPC 계산 시간, `mpc_err {lon, lat, psi, stamp_ns}` (AUTO, 기준 궤적 첫 점의 목표 좌표계 오차). 개별 신호는 `stamp_ns` 포함 |
 | `diagnostics` | S, 1 Hz | 그룹·항목별 레벨과 메시지 |
 | `param_snapshot` | R | `revision`, `values`, `limits`, `defaults`, `live`, `meta {label, unit, group, choices, desc}`, 형상(지도용) |
-| `error_event` | R | `reason`, `group`, `t` (ERROR 진입, AUTO 중 연결 끊김) |
+| `error_event` | R | `kind`, `reason`, `group`, `t` (kind: error = ERROR 진입, link_lost = AUTO 중 연결 끊김, pause = MPC 일시정지 HOLD_UWB, AUTO 유지·자동 재출발) |
 
 ### 6.5 순서 예
 

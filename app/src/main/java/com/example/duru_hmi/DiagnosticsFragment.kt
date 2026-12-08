@@ -143,11 +143,15 @@ class DiagnosticsFragment : Fragment() {
         val list = CommandState.getEvents()
         if (list.isEmpty()) events.addView(TextView(requireContext()).apply { text = "없음"; textSize = 13f; setTextColor(gray) })
         for (e in list.take(20)) {
-            val lost = e.event.kind == "link_lost"
+            val (label, color) = when (e.event.kind) {
+                "link_lost" -> "연결 끊김" to "#F57C00"
+                "pause" -> "일시정지" to "#F57C00"
+                else -> "에러" to "#D32F2F"
+            }
             events.addView(TextView(requireContext()).apply {
-                text = "${timeFormat.format(Date(e.timeMs))}  [${if (lost) "연결 끊김" else "에러"}] ${e.event.reason}"
+                text = "${timeFormat.format(Date(e.timeMs))}  [$label] ${e.event.reason}"
                 textSize = 13f
-                setTextColor(Color.parseColor(if (lost) "#F57C00" else "#D32F2F"))
+                setTextColor(Color.parseColor(color))
                 setPadding(0, px(2), 0, px(2))
             })
         }
