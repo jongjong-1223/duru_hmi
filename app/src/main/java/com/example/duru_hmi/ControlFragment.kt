@@ -15,7 +15,7 @@ import com.example.duru_hmi.model.*
  * 조작 탭 (docs/DESIGN.md 5절, 장오토 ControlFragment 자리).
  * - 모드 요청 MANUAL / AUTO (set_mode → ack, 거부면 사유 대화상자)
  *   비상정지 중 MANUAL = 로봇이 비상정지를 풀고 MANUAL (해제 버튼 없음, 2026-12-07)
- * - 호밍 버튼 없음: 컨트롤 보드가 켜지면서 스스로 한다 (2026-12-07 없앰)
+ * - 호밍 (action). 컨트롤 보드는 켜질 때 스스로 호밍하지 않는다 → PCB 켠 뒤 한 번 (2026-12-07 없앴다가 12-08 되살림)
  * - 조이스틱·속도 바: 장오토와 같다 (문턱 0.3, 한 방향만). MANUAL 이 아니면 받지 않는다
  *   바뀌면 바로 drive 를 보내고, 원점이 아닌 동안은 RobotConnectionService 가 0.1 s 마다 다시 보낸다
  * - 상대 위치 지도 (RelativeMapView), 글줄 하나: 범퍼 목표 · 레버 지령/실제 · 선회 모드
@@ -69,6 +69,7 @@ class ControlFragment : Fragment() {
 
         view.findViewById<Button>(R.id.btnManual).setOnClickListener { requestMode("MANUAL") }
         view.findViewById<Button>(R.id.btnAuto).setOnClickListener { requestMode("AUTO") }
+        view.findViewById<Button>(R.id.btnHome).setOnClickListener { confirmAction("home", "호밍", "레버를 끝까지 움직여 원점을 잡습니다. 진행할까요?") }
 
         setupSpeedSlider()
 
@@ -143,6 +144,25 @@ class ControlFragment : Fragment() {
         }
     }
 
+    private fun confirmAction(name: String, title: String, msg: String) {
+        if (!CommandState.connected) {
+            showDialog("연결 안 됨", "로봇에 연결되어 있지 않습니다.")
+            return
+        }
+        AlertDialog.Builder(requireContext()).setTitle(title).setMessage(msg)
+            .setPositiveButton("진행") { _, _ ->
+                SocketManager.command(ActionRequest(msgId = SocketManager.generateId(), name = name)) { ack ->
+                    if (!isAdded) return@command
+                    when {
+                        ack == null -> showDialog("응답 없음", "로봇이 '$title' 에 답하지 않습니다.")
+                        !ack.accepted -> showDialog("$title 거부", ack.reason.ifEmpty { "사유 없음" })
+                        else -> Toast.makeText(requireContext(), "$title: ${ack.reason.ifEmpty { "수락" }}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("취소", null).show()
+    }
+
     private fun showDialog(title: String, msg: String) {
         AlertDialog.Builder(requireContext()).setTitle(title).setMessage(msg).setPositiveButton("확인", null).show()
     }
@@ -189,6 +209,8 @@ class ControlFragment : Fragment() {
             setBackgroundColor(if (s.state == "AUTO") green else if (ok && s.state == "MANUAL") blue else gray)
             setTextColor(Color.WHITE)
         }
+        view?.findViewById<Button>(R.id.btnHome)?.isEnabled = ok && s.state != "AUTO"
+
         joystick.alpha = if (canDrive) 1f else 0.35f
         if (!canDrive && CommandState.keyBits != 0) {
             CommandState.keyBits = 0

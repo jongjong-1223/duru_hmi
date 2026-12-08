@@ -378,6 +378,7 @@ object SocketManager {
         val json = gson.toJson(req)
         val desc = when (req) {
             is SetModeRequest -> "set_mode ${req.target}"
+            is ActionRequest -> "action ${req.name}"
             is PowerRequest -> "power ${req.action}"
             else -> req.type
         }

@@ -41,6 +41,13 @@ data class SetModeRequest(
     @SerializedName("target") val target: String
 ) : CommandRequest
 
+/** name: "home" */
+data class ActionRequest(
+    @SerializedName("type") override val type: String = "action",
+    @SerializedName("msg_id") override val msgId: String,
+    @SerializedName("name") val name: String
+) : CommandRequest
+
 data class EstopRequest(
     @SerializedName("type") override val type: String = "estop",
     @SerializedName("msg_id") override val msgId: String

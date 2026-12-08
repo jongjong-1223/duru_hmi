@@ -196,7 +196,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 
 | 탭 | 장오토 | 두루 |
 |---|---|---|
-| 조작 (`ControlFragment`) | 모드 버튼, 조이스틱, 속도 바, 지도, 목표 위치 | 모드 버튼(수동/자동주행), **조이스틱·속도 바 유지**, **상대 위치 지도**, 글줄(범퍼 목표·레버 지령/실제·선회). 호밍 버튼은 없앰 (2026-12-07, 컨트롤 보드가 켜질 때 스스로 함). 목표 위치는 뺀다 |
+| 조작 (`ControlFragment`) | 모드 버튼, 조이스틱, 속도 바, 지도, 목표 위치 | 모드 버튼(수동/자동주행), **조이스틱·속도 바 유지**, **상대 위치 지도**, 글줄(범퍼 목표·레버 지령/실제·선회), 호밍 버튼 (12-07 없앴다가 12-08 되살림: 컨트롤 보드는 켜질 때 스스로 호밍하지 않음). 목표 위치는 뺀다 |
 | 그래프 (`GraphFragment`) | 속도 그래프 1개 | 그래프 여러 개 (5.3) |
 | 진단 (새 탭) | — | 표 (항목 \| 상태 \| 내용), 그룹 줄에 레벨, 최근 사건. 연결 전·진단 3 s 끊김이면 항목은 두고 상태만 "연결 안 됨" |
 | 파라미터 (`GPathFragment` 자리) | ㄹ자 경로 생성·선택 | 제어 파라미터 (5.4) |
@@ -303,7 +303,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 | `heartbeat` | S, 2 Hz | `t` | 10 s 동안 없으면 연결 끊김 → `/app/link_alive false` (장오토 1.5 s. 2026-12-08 바꿈: Wi-Fi 흔들림에 AUTO 유지, 충돌은 UWB 가까움 정지) |
 | `drive` | S, 바뀔 때 + 원점 아닌 동안 10 Hz | `key_bits`, `speed_bits` | MANUAL 이 아니면 무시. 0.35 s 동안 없으면 원점 |
 | `set_mode` | C | `target: "MANUAL"/"AUTO"` | 2.2 표의 규칙 |
-| `action` | C | `name: "home"` | MANUAL 에서만. 앱은 더 쓰지 않는다 (2026-12-07, 호밍은 켜질 때 자동) |
+| `action` | C | `name: "home"` | INIT·MANUAL·ERROR 에서 (AUTO·조이스틱 중 거부). 앱 호밍 버튼 (12-08 되살림) |
 | `estop` | C | — | 모든 상태. 로봇은 실행한 뒤에 ack. 앱은 ack 이 올 때까지 0.2 s 마다 재전송 |
 | `estop_release` | C | — | 앱은 더 쓰지 않는다 (2026-12-07). 비상정지 중 `set_mode MANUAL` 이면 브리지가 해제 → MANUAL 을 이어서 한다 (`manual_release_wait_sec` 3 s 안에) |
 | `power` | C | `action: "shutdown"/"reboot"` | 라즈베리파이 종료·재부팅. AUTO·조이스틱 중 거부, 시뮬레이션(`power_enabled:=false`)도 거부. ack 뒤 1 s 에 실행. Pi 에 `systemctl poweroff/reboot` sudoers NOPASSWD 필요 |
@@ -385,7 +385,7 @@ HST 바퀴에는 히스테리시스가 있다. 전진하던 바퀴는 레버가 
 
 - **speed_bits**: 앱 속도 바·`ROBOT_PROTOCOL_FULL_SPEC.md` 대로 FAST 1 / MED 2 / SLOW 4. 장오토 ROS `key_manual_driver` 는 반대(1 = LOW)였는데 앱이 늘 MED 만 보내 드러나지 않았다 → 앱 쪽을 따름.
 - **비상정지 = ERROR**: 비상정지면 MANUAL·AUTO → ERROR (진단과 따로, `mode_rules`). 해제 뒤 앱에서 MANUAL 을 눌러야 `drive_mux` 가 브리지를 다시 무장한다 (2.2 의 "풀려도 ERROR 유지"를 진단이 없을 때도 지키려고).
-- **호밍** (앱 버튼은 2026-12-07 없앰): INIT·ERROR 에서도 받는다 (HOME_FAIL 로 Drive 가 ERROR 면 다시 호밍해야 풀림). AUTO, 조이스틱을 누르고 있을 때는 거부.
+- **호밍** (앱 버튼 12-07 없앴다가 12-08 되살림 — 펌웨어는 HOME 명령으로만 호밍): INIT·ERROR 에서도 받는다 (HOME_FAIL 로 Drive 가 ERROR 면 다시 호밍해야 풀림). AUTO, 조이스틱을 누르고 있을 때는 거부.
 - **drive**: 브리지는 마지막 drive 뒤 1 s 동안만 `/drive_cmd_manual` 을 낸다 (콘솔 `duru drive` 와 안 부딪히게). 그 뒤는 `drive_mux` 가 속도 0.
 - **지도**: 장오토 `MapView` 는 전역 지도(경계·ㄹ자 경로)라 재사용하지 않고 `RelativeMapView` 를 새로 만들었다.
 - **그래프**: 선회는 따로 선회 모드 그래프 (L = +1, S = 0, R = −1, 2026-12-07). 정지 시퀀스 단계는 진단 탭(Drive/정지 시퀀스)에서 본다.
