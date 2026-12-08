@@ -4,7 +4,10 @@ package com.example.duru_hmi
 object Config {
     /** The resolved IP address of the robot. Updated via NSD or manual entry. */
     @Volatile
-    var HOST: String = "192.168.4.1" // Default fallback
+    var HOST: String = HOTSPOT_HOST // Default fallback
+
+    /** Pi 핫스팟(dnc_rpi_1)의 고정 주소. 연결이 안 되면 한 번씩 이 주소도 시도한다 (mDNS 가 막혀도 붙게). */
+    const val HOTSPOT_HOST = "192.168.4.1"
 
     /** The resolved Port of the robot. Updated via NSD or manual entry. */
     @Volatile

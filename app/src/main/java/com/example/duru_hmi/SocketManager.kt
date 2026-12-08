@@ -31,6 +31,10 @@ object SocketManager {
 
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
+        // 같은 LAN 이면 바로 붙는다 — 틀린 주소에 10 s(기본) 묶이지 않게
+        .connectTimeout(3, TimeUnit.SECONDS)
+        // Wi-Fi 가 말없이 끊겨도 4 s 안에 실패로 보고 다시 찾는다 (python websockets 가 pong 자동 응답)
+        .pingInterval(2, TimeUnit.SECONDS)
         .eventListener(object : okhttp3.EventListener() {
             override fun connectionAcquired(call: Call, connection: Connection) {
                 try {
@@ -48,6 +52,9 @@ object SocketManager {
     private var isStarted = false
     private var isConnecting = false
     private var socketGeneration = 0L
+
+    // 연속 실패 수. 홀수 번째 실패 뒤엔 핫스팟 고정 주소로 한 번 시도 (저장된 주소가 다른 네트워크 것이어도 붙게)
+    private var failCount = 0
 
     private val reconnectRunnable = Runnable { connect() }
     private val statusWatchdog = Runnable {
@@ -106,6 +113,7 @@ object SocketManager {
         AppLogger.log("Socket: Updating host to $newHost:$newPort")
         Config.HOST = newHost
         Config.PORT = newPort
+        failCount = 0
         if (isStarted) {
             disconnectInternal()
             handler.removeCallbacks(reconnectRunnable)
@@ -160,7 +168,8 @@ object SocketManager {
 
         isConnecting = true
         val generation = ++socketGeneration
-        val url = Config.WS_URL
+        val host = if (failCount % 2 == 1 && Config.HOST != Config.HOTSPOT_HOST) Config.HOTSPOT_HOST else Config.HOST
+        val url = "ws://$host:${Config.PORT}"
         AppLogger.log("Socket: Connecting to $url")
 
         val request = Request.Builder().url(url).build()
@@ -172,6 +181,11 @@ object SocketManager {
                         return@post
                     }
                     isConnecting = false
+                    failCount = 0
+                    if (host != Config.HOST) {
+                        AppLogger.log("Socket: 핫스팟 주소로 붙음 — 주소를 $host 로 바꿈")
+                        Config.HOST = host
+                    }
                     CommandState.clearRobotSession()
                     CommandState.connected = true
                     val localInfo = if (localIp != null) "$localIp:$localPort" else "unknown"
@@ -196,7 +210,7 @@ object SocketManager {
             }
 
             override fun onFailure(ws: WebSocket, t: Throwable, response: Response?) {
-                connectionEnded(generation, t.message)
+                connectionEnded(generation, "($host) ${t.message}")
             }
         })
     }
@@ -208,7 +222,10 @@ object SocketManager {
             webSocket = null
             isConnecting = false
             disconnected()
-            if (error != null) AppLogger.log("Socket: Connection failed - $error")
+            if (error != null) {
+                failCount++
+                AppLogger.log("Socket: Connection failed $error")
+            }
             if (isStarted) {
                 handler.removeCallbacks(reconnectRunnable)
                 handler.postDelayed(reconnectRunnable, Config.RECONNECT_DELAY_MS)
