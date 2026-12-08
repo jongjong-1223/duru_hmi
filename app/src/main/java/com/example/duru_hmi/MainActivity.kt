@@ -30,6 +30,8 @@ class MainActivity : AppCompatActivity() {
     private var mapFullInDialog: RelativeMapView? = null
     private var logContainerInDialog: LinearLayout? = null
     private var topBar: View? = null
+    // 사건 대화상자는 하나만: UWB 가 들락날락해 pause 가 잇따라 와도 쌓여서 MANUAL·비상정지를 가리지 않게
+    private var eventDialog: AlertDialog? = null
 
     private val updateListener: (String) -> Unit = { type ->
         when (type) {
@@ -104,14 +106,21 @@ class MainActivity : AppCompatActivity() {
         AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("확인", null).show()
     }
 
+    /** 떠 있는 사건 대화상자가 있으면 내용만 최신 사건으로 바꾼다. */
     private fun showEventDialog(e: ErrorEvent) {
-        if (e.kind == "link_lost") {
-            showSimpleDialog("연결 끊김 → 수동", "${e.reason}\n자동주행을 멈추고 MANUAL 로 바뀌었습니다.")
-        } else if (e.kind == "pause") {
-            showSimpleDialog("일시정지 (자동주행 유지)",
-                "${e.reason}\n\nUWB 가 돌아오면 스스로 다시 출발합니다. 차에 다가가지 마세요.\n멈추려면 '수동 MANUAL' 을 누르세요.")
+        if (isFinishing) return
+        val (title, msg) = when (e.kind) {
+            "link_lost" -> "연결 끊김 → 수동" to "${e.reason}\n자동주행을 멈추고 MANUAL 로 바뀌었습니다."
+            "pause" -> "일시정지 (자동주행 유지)" to
+                "${e.reason}\n\nUWB 가 돌아오면 스스로 다시 출발합니다. 차에 다가가지 마세요.\n멈추려면 '수동 MANUAL' 을 누르세요."
+            else -> "에러 (${e.state})" to "${e.reason}\n\n원인을 없앤 뒤 '수동 MANUAL' 을 눌러 풀어 주세요.\n(비상정지도 MANUAL 이 풉니다)"
+        }
+        val d = eventDialog
+        if (d != null && d.isShowing) {
+            d.setTitle(title)
+            d.setMessage(msg)
         } else {
-            showSimpleDialog("에러 (${e.state})", "${e.reason}\n\n원인을 없앤 뒤 '수동 MANUAL' 을 눌러 풀어 주세요.\n(비상정지도 MANUAL 이 풉니다)")
+            eventDialog = AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("확인", null).show()
         }
     }
 
@@ -296,6 +305,8 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         SocketManager.removeUpdateListener(updateListener)
+        eventDialog?.dismiss()
+        eventDialog = null
         nsdHelperInstance?.stopDiscovery()
         nsdHelperInstance = null
 

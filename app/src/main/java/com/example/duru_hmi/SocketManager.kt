@@ -33,8 +33,9 @@ object SocketManager {
         .readTimeout(0, TimeUnit.MILLISECONDS)
         // 같은 LAN 이면 바로 붙는다 — 틀린 주소에 10 s(기본) 묶이지 않게
         .connectTimeout(3, TimeUnit.SECONDS)
-        // Wi-Fi 가 말없이 끊겨도 4 s 안에 실패로 보고 다시 찾는다 (python websockets 가 pong 자동 응답)
-        .pingInterval(2, TimeUnit.SECONDS)
+        // Wi-Fi 가 말없이 끊기면 10~20 s 안에 실패로 보고 다시 찾는다 (python websockets 가 pong 자동 응답).
+        // 너무 짧으면 잠깐 막힌 Wi-Fi 에도 끊겨 로봇이 link_lost 로 AUTO → MANUAL 이 된다
+        .pingInterval(10, TimeUnit.SECONDS)
         .eventListener(object : okhttp3.EventListener() {
             override fun connectionAcquired(call: Call, connection: Connection) {
                 try {

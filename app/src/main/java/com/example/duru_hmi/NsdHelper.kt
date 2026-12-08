@@ -44,7 +44,7 @@ class NsdHelper(context: Context) {
 
     /**
      * 탐색 시작. 연결이 끊길 때마다 알아서 다시 찾는다.
-     * @param callback 찾은 로봇의 IPv4 주소·포트 (binder 스레드에서 불림)
+     * @param callback 찾은 로봇의 IPv4 주소·포트 (메인 스레드에서 불림, 연결 안 됐을 때만)
      */
     fun startDiscovery(callback: (String, Int) -> Unit) {
         onRobotFound = callback
@@ -160,7 +160,12 @@ class NsdHelper(context: Context) {
                     val hostIp = pickAddress(all)
                     AppLogger.log("NSD: Resolved ${all.mapNotNull { it.hostAddress }} → $hostIp, Port: ${serviceInfo.port}")
                     if (hostIp != null) {
-                        onRobotFound?.invoke(hostIp, serviceInfo.port)
+                        val port = serviceInfo.port
+                        // 메인 스레드에서 확인한다: 그 사이 (핫스팟 주소 등으로) 붙었으면 늦게 온 결과로 멀쩡한 연결을 끊지 않는다
+                        handler.post {
+                            if (CommandState.connected) AppLogger.log("NSD: 이미 연결됨 — $hostIp 무시")
+                            else onRobotFound?.invoke(hostIp, port)
+                        }
                     }
                     // 쓸 주소가 없으면 탐색을 이어 간다 (supervise 가 다시 시작)
                 }
