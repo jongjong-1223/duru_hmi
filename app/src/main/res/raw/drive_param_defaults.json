@@ -17,8 +17,7 @@
     "mpc_q_lat": 5.0,
     "mpc_q_psi": 4.0,
     "mpc_r_du": 0.2,
-    "mpc_w_sw": 8.0,
-    "mpc_switch_cost_after_hold": 0.25
+    "mpc_turn_cost": 0.25
   },
   "meta": {
     "carrier_width": {
@@ -140,19 +139,12 @@
       "choices": [],
       "desc": "레버 변화량 비용"
     },
-    "mpc_w_sw": {
-      "label": "모드 전환 비용",
+    "mpc_turn_cost": {
+      "label": "선회 비용",
       "unit": "",
       "group": "MPC 비용",
       "choices": [],
-      "desc": "0.5 s 안에 다시 바꾸는 비용"
-    },
-    "mpc_switch_cost_after_hold": {
-      "label": "유지 후 모드 전환 비용",
-      "unit": "",
-      "group": "MPC 비용",
-      "choices": [],
-      "desc": "충분히 유지한 뒤 바꾸는 비용"
+      "desc": "현재 지령이 좌·우 선회일 때 부과"
     }
   },
   "limits": {
@@ -224,11 +216,7 @@
       0.0,
       10.0
     ],
-    "mpc_w_sw": [
-      0.0,
-      100.0
-    ],
-    "mpc_switch_cost_after_hold": [
+    "mpc_turn_cost": [
       0.0,
       100.0
     ]
@@ -251,7 +239,6 @@
     "mpc_q_lat": true,
     "mpc_q_psi": true,
     "mpc_r_du": true,
-    "mpc_w_sw": true,
-    "mpc_switch_cost_after_hold": true
+    "mpc_turn_cost": true
   }
 }
